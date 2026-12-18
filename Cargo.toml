@@ -2,7 +2,6 @@
 members = [
     # Active crates
     "crates/common",        # Shared types, proto definitions, utilities
-    "crates/core",          # Core configuration utilities
     "crates/api",           # HTTP API service
     "crates/media",         # Media Relay
     "crates/signalling",    # SIP Signaling
@@ -12,7 +11,7 @@ resolver = "2"
 [workspace.package]
 edition = "2021"
 license = "MIT"
-rust-version = "1.90"
+rust-version = "1.94"
 authors = ["VoIP Team"]
 repository = "https://github.com/voip/server"
 keywords = ["voip", "sip", "rtp", "webrtc", "telephony"]
@@ -37,12 +36,12 @@ tonic-health = "0.12"
 tonic-reflection = "0.12"
 
 # Message Queue
-async-nats = "0.38"
+async-nats = "0.47"
 nats = "0.25"
 
 # Database
-sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "postgres", "uuid", "chrono", "migrate"] }
-sea-orm = { version = "1.1", features = ["sqlx-postgres", "runtime-tokio-rustls"] }
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "chrono", "migrate"] }
+sea-orm = { version = "2.0", features = ["sqlx-postgres", "runtime-tokio-rustls"] }
 redis = { version = "0.27", features = ["tokio-comp", "connection-manager", "streams"] }
 
 # Service Discovery
@@ -64,11 +63,11 @@ dotenvy = "0.15"
 # Observability
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json", "time"] }
-tracing-opentelemetry = "0.27"
-opentelemetry = { version = "0.27", features = ["trace", "metrics"] }
-opentelemetry-otlp = { version = "0.27", features = ["tonic", "metrics", "trace"] }
-opentelemetry_sdk = { version = "0.27", features = ["rt-tokio"] }
-prometheus = "0.13"
+tracing-opentelemetry = "0.33"
+opentelemetry = { version = "0.32", features = ["trace", "metrics"] }
+opentelemetry-otlp = { version = "0.32", features = ["tonic", "metrics", "trace"] }
+opentelemetry_sdk = { version = "0.32.1", features = ["rt-tokio"] }
+prometheus = "0.14"
 metrics = "0.24"
 metrics-exporter-prometheus = "0.16"
 
