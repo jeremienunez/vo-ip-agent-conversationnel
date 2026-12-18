@@ -2,7 +2,6 @@
 members = [
     # Active crates
     "crates/common",        # Shared types, proto definitions, utilities
-    "crates/core",          # Core configuration utilities
     "crates/api",           # HTTP API service
     "crates/media",         # Media Relay
     "crates/signalling",    # SIP Signaling
