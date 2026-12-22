@@ -12,7 +12,7 @@ lint:
 test:
 	$(CARGO) test --workspace
 
-# Needs TEST_NATS_URL
+# Needs TEST_DATABASE_URL and TEST_NATS_URL
 test-integration:
 	$(CARGO) test --workspace -- --include-ignored
 
