@@ -21,4 +21,4 @@ make test-integration
 
 Les tests n'utilisent que l'interface de bouclage et des ports libres. Ils ajoutent des lignes aux noms uniques et ne suppriment rien d'autre : utiliser malgré tout une base dédiée.
 
-À faire : tests de charge, mesure de la couverture.
+À faire : tests de charge répétables, mesure de la couverture.
