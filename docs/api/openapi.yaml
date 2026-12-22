@@ -1,0 +1,407 @@
+openapi: 3.0.3
+info:
+  title: VoIP platform API
+  version: 0.1.0
+  description: |
+    Drives the calls and manages the subscribers.
+
+    Tokens are JWT signed with HS256. `voip-api token <subject> [admin|agent]
+    [seconds]` issues one. The subject of an `agent` is their SIP username:
+    they only see and control their own calls. An `admin` can do everything.
+servers:
+  - url: http://127.0.0.1:3000
+security:
+  - token: []
+
+paths:
+  /health:
+    get:
+      summary: State of the API and of what it depends on
+      description: Always 200 while the API runs; read `status`.
+      security: []
+      responses:
+        "200":
+          description: State
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [healthy, degraded] }
+                  version: { type: string }
+                  checks:
+                    type: object
+                    properties:
+                      signalling: { type: string, enum: [healthy, unhealthy] }
+                      postgres: { type: string, enum: [healthy, unhealthy, disabled] }
+  /metrics:
+    get:
+      summary: Prometheus metrics
+      security: []
+      responses:
+        "200":
+          description: Metrics
+          content:
+            text/plain: {}
+  /info:
+    get:
+      summary: Service version
+      security: []
+      responses:
+        "200":
+          description: Version
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  service: { type: string }
+                  version: { type: string }
+
+  /api/v1/stats:
+    get:
+      summary: Real-time statistics
+      responses:
+        "200":
+          description: Statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  active_calls: { type: integer }
+                  registrations: { type: integer }
+                  media_sessions: { type: integer }
+                  signalling_started_at: { type: string, format: date-time, nullable: true }
+        "401": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
+  /api/v1/calls:
+    get:
+      summary: Live calls
+      description: An agent only gets their own calls.
+      parameters:
+        - { $ref: "#/components/parameters/page" }
+        - { $ref: "#/components/parameters/page_size" }
+      responses:
+        "200":
+          description: One page of calls
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CallPage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+    post:
+      summary: Connect two subscribers
+      description: |
+        The phones of `from` ring first, then the phones of `to`. The answer
+        comes back at once; follow the call with `GET /api/v1/calls/{id}`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [from, to]
+              properties:
+                from: { type: string, description: SIP username, example: alice }
+                to: { type: string, description: SIP username, example: bob }
+      responses:
+        "202":
+          description: The call is being set up
+          headers:
+            Location: { schema: { type: string }, description: Address of the call }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  state: { type: string, enum: [initiating] }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404":
+          description: A subscriber does not exist
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "409":
+          description: A subscriber has no phone registered
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
+  /api/v1/calls/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    get:
+      summary: A live or finished call
+      description: Finished calls need the database.
+      responses:
+        "200":
+          description: The call
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Call" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Hang up
+      responses:
+        "204": { description: The call is ending }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/history:
+    get:
+      summary: Call journal, most recent first (admin)
+      parameters:
+        - { $ref: "#/components/parameters/page" }
+        - { $ref: "#/components/parameters/page_size" }
+      responses:
+        "200":
+          description: One page of calls
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CallPage" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+
+  /api/v1/registrations:
+    get:
+      summary: Registered phones (admin)
+      parameters:
+        - { $ref: "#/components/parameters/page" }
+        - { $ref: "#/components/parameters/page_size" }
+      responses:
+        "200":
+          description: One page of registrations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        user: { type: string }
+                        contact: { type: string }
+                        source_ip: { type: string }
+                        user_agent: { type: string, nullable: true }
+                        registered_at: { type: string, format: date-time, nullable: true }
+                        expires_at: { type: string, format: date-time, nullable: true }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/v1/users:
+    get:
+      summary: Users (admin)
+      parameters:
+        - { $ref: "#/components/parameters/page" }
+        - { $ref: "#/components/parameters/page_size" }
+      responses:
+        "200":
+          description: One page of users
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/User" } }
+                  page: { $ref: "#/components/schemas/PageInfo" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+    post:
+      summary: Create a user (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string }
+                display_name: { type: string, nullable: true }
+                role: { type: string, enum: [admin, agent], default: agent }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/User" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+
+  /api/v1/users/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    get:
+      summary: One user (admin)
+      responses:
+        "200":
+          description: The user
+          content: { application/json: { schema: { $ref: "#/components/schemas/User" } } }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a user and their devices (admin)
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/users/{id}/devices:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    get:
+      summary: SIP accounts of a user (admin)
+      responses:
+        "200":
+          description: The devices
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Device" } }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      summary: Create a SIP account (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, password]
+              properties:
+                username: { type: string, description: SIP username, unique in the domain }
+                password: { type: string, minLength: 8 }
+                type: { type: string, enum: [softphone, ip_phone, gateway], default: softphone }
+      responses:
+        "201":
+          description: Created. The password is never returned.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Device" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/v1/devices/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    delete:
+      summary: Delete a SIP account (admin)
+      description: A phone already registered stays reachable until its registration expires.
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    token:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    page_size:
+      name: page_size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 20 }
+  responses:
+    Error:
+      description: Refused or failed
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string, example: NOT_FOUND }
+            message: { type: string }
+    PageInfo:
+      type: object
+      properties:
+        page: { type: integer }
+        page_size: { type: integer }
+        total_pages: { type: integer }
+        total_items: { type: integer }
+        has_next: { type: boolean }
+        has_previous: { type: boolean }
+    CallPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Call" } }
+        page: { $ref: "#/components/schemas/PageInfo" }
+    Call:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        sip_call_id: { type: string }
+        from: { type: string, example: "sip:alice@voip.local" }
+        to: { type: string, example: "sip:bob@voip.local" }
+        direction:
+          type: string
+          enum: [inbound, outbound]
+          description: "`inbound` when a phone started the call, `outbound` when the API did"
+        state:
+          type: string
+          description: |
+            `initiating`, `ringing`, `answered` or `held` while the call is live.
+            Then its outcome: `completed`, `busy`, `no_answer`, `cancelled`,
+            `rejected`, `failed`, or `interrupted` if the service was cut.
+        started_at: { type: string, format: date-time }
+        answered_at: { type: string, format: date-time, nullable: true }
+        ended_at: { type: string, format: date-time, nullable: true }
+        duration_seconds: { type: number, nullable: true, description: Since the answer }
+        codec: { type: string, nullable: true, example: PCMU }
+        sip_status: { type: integer, nullable: true, description: Why the call was not answered }
+        end_reason: { type: string, nullable: true }
+        quality:
+          type: object
+          nullable: true
+          properties:
+            packet_loss_percent: { type: number, nullable: true }
+            jitter_ms: { type: number, nullable: true }
+            mos: { type: number, nullable: true, description: Estimated from 1 (bad) to 4.5 }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        display_name: { type: string, nullable: true }
+        role: { type: string, enum: [admin, agent] }
+        status: { type: string, enum: [active, disabled] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Device:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        auth_username: { type: string }
+        realm: { type: string }
+        type: { type: string, enum: [softphone, ip_phone, gateway] }
+        status: { type: string, enum: [active, disabled] }
+        created_at: { type: string, format: date-time }
