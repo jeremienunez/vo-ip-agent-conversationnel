@@ -1,5 +1,7 @@
 # Vue d'Ensemble
 
+> **Ce qui existe aujourd'hui** : deux services. `voip-signalling` réunit le registrar SIP, le contrôle des appels (B2BUA) et le relais RTP, dans un seul processus. `voip-api` expose l'API REST et le pilote en gRPC. Voir la section 6. Le reste de ce document décrit la cible.
+
 ## 1. Composants Principaux
 - **SIP Gateway** (`src/signalling`) : proxy/registrar SIP gérant REGISTER, INVITE, maintien de session, intégration avec le moteur de routage. Implémentation 100 % Rust (bibliothèque `rvoip`, runtime `tokio`, exposition `axum`). Kamailio reste en option de secours si un protocole critique manque.
 - **Media Relay** (`src/media`) : composant RTP (RTPengine ou pipeline Rust basé sur GStreamer-rs) assurant la négociation codec, chiffrement SRTP, enregistrement optionnel.
@@ -58,5 +60,42 @@ sequenceDiagram
 - Configuration 12-factor, secrets via Vault/Sealed Secrets.
 - Tests contractuels entre services via `prost` + `tonic` reflect ou Pact-Rust.
 - **Profilage mémoire obligatoire** : `cargo miri`, `cargo valgrind`, `heaptrack` intégrés aux pipelines; seuils RSS documentés et surveillés par service.
+
+## 6. Architecture en place
+
+| Module de `crates/signalling` | Rôle |
+|--------|------|
+| `sip` | Messages SIP entrants : authentification, REGISTER, INVITE, événements |
+| `accounts` | Secrets Digest, depuis la configuration ou PostgreSQL |
+| `location` | Où joindre chaque abonné (contacts enregistrés) |
+| `engine` | Déroulement d'un appel : sonnerie, réponse, mise en relation, fin |
+| `legs` | Aiguille les événements SIP vers l'appel concerné |
+| `calls` | État des appels, métriques, événements NATS, journal |
+| `grpc` | Interface de contrôle utilisée par l'API |
+| `admin` | `/health` et `/metrics` |
+
+Chaque appel est composé de deux dialogues SIP indépendants, un par téléphone, et `crates/media` relaie le RTP entre eux :
+
+```mermaid
+sequenceDiagram
+    participant A as alice
+    participant S as voip-signalling
+    participant B as bob
+
+    A->>S: INVITE
+    S-->>A: 401 + défi Digest
+    A->>S: INVITE + réponse Digest
+    S-->>A: 180 Ringing
+    S->>B: INVITE
+    B-->>S: 180 Ringing
+    B-->>S: 200 OK
+    S-->>A: 200 OK
+    A->>S: RTP
+    S->>B: RTP
+    B->>S: RTP
+    S->>A: RTP
+    A->>S: BYE
+    S->>B: BYE
+```
 
 Maintenir ce document synchronisé avec les décisions ADR.
