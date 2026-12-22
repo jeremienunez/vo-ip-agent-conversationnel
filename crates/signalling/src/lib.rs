@@ -11,6 +11,7 @@
 
 pub mod accounts;
 pub mod admin;
+pub mod attempts;
 pub mod calls;
 pub mod config;
 pub mod engine;
@@ -39,6 +40,7 @@ use voip_media::MediaRelay;
 
 use crate::accounts::Accounts;
 use crate::admin::AdminState;
+use crate::attempts::AttemptLimiter;
 use crate::calls::{Calls, Notice, Writers};
 use crate::config::SipConfig;
 use crate::engine::CallEngine;
@@ -102,11 +104,16 @@ impl SignallingService {
             context.storage.clone(),
         ));
         let legs = Arc::new(LegRouter::default());
+        let attempts = Arc::new(AttemptLimiter::new(
+            config.auth_max_failures,
+            config.auth_block,
+        ));
 
         let engine_slot = Arc::new(OnceLock::new());
         let frontend = SipFrontend::new(
             config.clone(),
             Arc::clone(&accounts),
+            Arc::clone(&attempts),
             Arc::clone(&location),
             Arc::clone(&calls),
             Arc::clone(&legs),
@@ -162,7 +169,14 @@ impl SignallingService {
         let supervised = Arc::clone(&relay);
         let registrations =
             metrics.register_gauge("voip_registrations_active", "Phones currently registered");
-        let housekeeping = housekeeping(location, legs, Arc::clone(&calls), registrations, stop_rx);
+        let housekeeping = housekeeping(
+            location,
+            legs,
+            attempts,
+            Arc::clone(&calls),
+            registrations,
+            stop_rx,
+        );
         let tasks = vec![
             tokio::spawn(async move {
                 if let Err(error) = grpc.await {
@@ -275,6 +289,7 @@ fn stack_config(config: &SipConfig) -> Config {
 async fn housekeeping(
     location: Arc<LocationService>,
     legs: Arc<LegRouter>,
+    attempts: Arc<AttemptLimiter>,
     calls: Arc<Calls>,
     registrations: prometheus::Gauge,
     stop: watch::Receiver<bool>,
@@ -292,6 +307,7 @@ async fn housekeeping(
                 }
                 registrations.set(location.all().len() as f64);
                 legs.purge();
+                attempts.purge();
             }
             () = &mut stop => break,
         }

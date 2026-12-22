@@ -66,7 +66,7 @@
 
 ### Sécurité
 - [ ] TLS mutual authentication - mTLS entre services
-- [ ] **Limiter les essais de mot de passe SIP** - Indispensable avant toute exposition publique
+- [x] **Limiter les essais de mot de passe SIP** - Par compte et par adresse source (`SIP_AUTH_MAX_FAILURES`)
 - [ ] Rate limiting de l'API - Par IP et par user
 - [ ] SIP sur TLS
 - [ ] Audit logging - Journalisation sécurisée
