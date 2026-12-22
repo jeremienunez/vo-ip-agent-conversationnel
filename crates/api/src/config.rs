@@ -1,0 +1,61 @@
+//! Settings of the REST API.
+
+use std::net::SocketAddr;
+
+use voip_common::{Env, Result, VoipError};
+
+use crate::auth::JwtKeys;
+
+/// Everything the API reads from its environment.
+pub struct ApiConfig {
+    pub bind_addr: SocketAddr,
+    /// gRPC address of the signalling service.
+    pub signalling_url: String,
+    pub jwt: JwtKeys,
+    /// Digest realm of the devices created through the API. It must be the
+    /// `SIP_DOMAIN` of the signalling service.
+    pub sip_domain: String,
+}
+
+impl ApiConfig {
+    /// Read the settings from environment variables.
+    pub fn from_env(env: &Env) -> Result<Self> {
+        Ok(Self {
+            bind_addr: env.parse_or("API_BIND_ADDR", SocketAddr::from(([127, 0, 0, 1], 3000)))?,
+            signalling_url: env
+                .get("SIGNALLING_GRPC_URL")
+                .unwrap_or_else(|| "http://127.0.0.1:50051".to_string()),
+            jwt: Self::jwt_from_env(env)?,
+            sip_domain: env
+                .get("SIP_DOMAIN")
+                .map(|domain| domain.to_ascii_lowercase())
+                .unwrap_or_else(|| "127.0.0.1".to_string()),
+        })
+    }
+
+    /// Key that signs and checks the access tokens.
+    pub fn jwt_from_env(env: &Env) -> Result<JwtKeys> {
+        let secret = env.get("JWT_SECRET").ok_or_else(|| {
+            VoipError::Config(
+                "JWT_SECRET is required; generate one with `openssl rand -hex 32`".into(),
+            )
+        })?;
+        JwtKeys::new(&secret)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_strong_jwt_secret_is_mandatory() {
+        let missing = Env::from_pairs::<&str, &str>([]);
+        assert!(ApiConfig::from_env(&missing).is_err());
+        let weak = Env::from_pairs([("JWT_SECRET", "changeme")]);
+        assert!(ApiConfig::from_env(&weak).is_err());
+        let strong = "0123456789abcdef0123456789abcdef";
+        let config = ApiConfig::from_env(&Env::from_pairs([("JWT_SECRET", strong)])).unwrap();
+        assert!(config.bind_addr.ip().is_loopback());
+    }
+}
