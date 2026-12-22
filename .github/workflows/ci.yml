@@ -32,8 +32,14 @@ jobs:
   test:
     name: Tests
     runs-on: ubuntu-latest
+    services:
+      nats:
+        image: nats:2.10-alpine
+        ports: ["4222:4222"]
+    env:
+      TEST_NATS_URL: nats://127.0.0.1:4222
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --locked -- --include-ignored
