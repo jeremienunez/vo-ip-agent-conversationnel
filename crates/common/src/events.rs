@@ -60,7 +60,7 @@ impl EventBus {
     where
         T: Serialize,
     {
-        let payload = bincode::serialize(event)
+        let payload = serde_json::to_vec(event)
             .map_err(|e| VoipError::Internal(format!("Failed to serialize event: {}", e)))?;
 
         self.client
@@ -140,7 +140,7 @@ impl EventBus {
         T: Serialize,
         R: for<'de> Deserialize<'de>,
     {
-        let payload = bincode::serialize(request)
+        let payload = serde_json::to_vec(request)
             .map_err(|e| VoipError::Internal(format!("Failed to serialize request: {}", e)))?;
 
         let response = self
@@ -149,7 +149,7 @@ impl EventBus {
             .await
             .map_err(|e| VoipError::Nats(Box::new(e)))?;
 
-        bincode::deserialize(&response.payload)
+        serde_json::from_slice(&response.payload)
             .map_err(|e| VoipError::Internal(format!("Failed to deserialize response: {}", e)))
     }
 
