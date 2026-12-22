@@ -39,6 +39,12 @@ service SipService {
   // Get active calls
   rpc ListCalls(ListCallsRequest) returns (ListCallsResponse);
 
+  // Get one active call
+  rpc GetCall(GetCallRequest) returns (Call);
+
+  // Get the current load of the service
+  rpc GetStats(GetStatsRequest) returns (GetStatsResponse);
+
   // Subscribe to SIP events
   rpc Subscribe(SubscribeRequest) returns (stream SipEvent);
 }
@@ -198,6 +204,19 @@ message ListCallsRequest {
 message ListCallsResponse {
   repeated Call calls = 1;
   voip.common.PageInfo page_info = 2;
+}
+
+message GetCallRequest {
+  voip.common.CallId call_id = 1;
+}
+
+message GetStatsRequest {}
+
+message GetStatsResponse {
+  uint32 active_calls = 1;
+  uint32 registrations = 2;
+  uint32 media_sessions = 3;
+  google.protobuf.Timestamp started_at = 4;
 }
 
 message Call {

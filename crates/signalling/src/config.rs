@@ -31,6 +31,8 @@ pub struct SipConfig {
     pub max_expires: u32,
     /// Accounts declared in the configuration, `(username, password)`.
     pub accounts: Vec<(String, String)>,
+    /// gRPC control interface. It is not authenticated.
+    pub grpc_addr: SocketAddr,
     /// `/health` and `/metrics`.
     pub admin_addr: SocketAddr,
 }
@@ -78,6 +80,7 @@ impl SipConfig {
             media_idle_timeout: seconds(env, "SIP_MEDIA_IDLE_TIMEOUT_SECS", 60)?,
             max_expires: env.parse_or("SIP_MAX_EXPIRES_SECS", 3600)?,
             accounts,
+            grpc_addr: env.parse_or("GRPC_BIND_ADDR", SocketAddr::from(([127, 0, 0, 1], 50051)))?,
             admin_addr: env
                 .parse_or("ADMIN_BIND_ADDR", SocketAddr::from(([127, 0, 0, 1], 8081)))?,
         };
@@ -156,7 +159,7 @@ mod tests {
     #[test]
     fn defaults_listen_on_loopback_only() {
         let config = config(&[]).unwrap();
-        for addr in [config.bind_addr, config.admin_addr] {
+        for addr in [config.bind_addr, config.grpc_addr, config.admin_addr] {
             assert!(addr.ip().is_loopback());
         }
         assert_eq!(config.domain, "127.0.0.1");

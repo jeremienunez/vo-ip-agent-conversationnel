@@ -37,7 +37,7 @@ struct CallTask {
     control: mpsc::UnboundedReceiver<String>,
 }
 
-/// Connects calls. Shared by everything that starts or ends calls.
+/// Connects calls. Shared by the SIP handler and the gRPC interface.
 pub struct CallEngine {
     config: SipConfig,
     coordinator: Arc<UnifiedCoordinator>,

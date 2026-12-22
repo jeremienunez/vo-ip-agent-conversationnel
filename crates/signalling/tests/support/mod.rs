@@ -11,7 +11,9 @@ use rvoip_sip::{
     Config, Endpoint, EndpointAudioFrame, EndpointCall, EndpointEvent, EndpointProfile,
     EndpointRegistrationStatus, SipAccount,
 };
+use tonic::transport::Channel;
 
+use voip_common::proto::sip::sip_service_client::SipServiceClient;
 use voip_common::types::ServiceConfig;
 use voip_common::{init_service, Env, Metrics};
 use voip_signalling::config::SipConfig;
@@ -55,6 +57,7 @@ impl Platform {
                 "SIP_ACCOUNTS".to_string(),
                 "alice:alice-pw,bob:bob-pw,carol:carol-pw".to_string(),
             ),
+            ("GRPC_BIND_ADDR".to_string(), "127.0.0.1:0".to_string()),
             ("ADMIN_BIND_ADDR".to_string(), "127.0.0.1:0".to_string()),
             ("RTP_PORT_MIN".to_string(), rtp_min.to_string()),
             ("RTP_PORT_MAX".to_string(), rtp_max.to_string()),
@@ -76,6 +79,12 @@ impl Platform {
             sip_addr,
             metrics: context.metrics,
         }
+    }
+
+    pub async fn grpc(&self) -> SipServiceClient<Channel> {
+        SipServiceClient::connect(format!("http://{}", self.service.grpc_addr()))
+            .await
+            .unwrap()
     }
 
     /// Wait until the exported metrics contain `line`.

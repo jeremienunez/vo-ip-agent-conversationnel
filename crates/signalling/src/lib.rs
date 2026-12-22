@@ -5,6 +5,8 @@
 //!                   │         │
 //!                   ▼         ▼
 //!               location    calls ──▶ metrics, NATS, PostgreSQL
+//!                   ▲         ▲
+//!                   └── grpc ─┘ ◀── REST API
 //! ```
 
 pub mod accounts;
@@ -12,6 +14,7 @@ pub mod admin;
 pub mod calls;
 pub mod config;
 pub mod engine;
+pub mod grpc;
 pub mod legs;
 pub mod location;
 pub mod sip;
@@ -26,9 +29,11 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio::time::{self, MissedTickBehavior};
+use tokio_stream::wrappers::TcpListenerStream;
 use tracing::{error, info, warn};
 
 use voip_common::proto::common::EventType;
+use voip_common::proto::sip::sip_service_server::SipServiceServer;
 use voip_common::{Result, ServiceContext, VoipError};
 use voip_media::MediaRelay;
 
@@ -37,6 +42,7 @@ use crate::admin::AdminState;
 use crate::calls::{Calls, Notice, Writers};
 use crate::config::SipConfig;
 use crate::engine::CallEngine;
+use crate::grpc::ControlApi;
 use crate::legs::LegRouter;
 use crate::location::LocationService;
 use crate::sip::SipFrontend;
@@ -54,8 +60,9 @@ pub struct SignallingService {
     sip_stop: ShutdownHandle,
     stop_tx: watch::Sender<bool>,
     sip_task: JoinHandle<()>,
-    /// Administration, media supervision and housekeeping.
+    /// gRPC, administration, media supervision and housekeeping.
     tasks: Vec<JoinHandle<()>>,
+    grpc_addr: SocketAddr,
     admin_addr: SocketAddr,
 }
 
@@ -63,8 +70,9 @@ impl SignallingService {
     /// Open the sockets and start serving.
     pub async fn start(config: SipConfig, context: &ServiceContext) -> Result<Self> {
         let metrics = &context.metrics;
+        let grpc_listener = bind("GRPC_BIND_ADDR", config.grpc_addr).await?;
         let admin_listener = bind("ADMIN_BIND_ADDR", config.admin_addr).await?;
-        let admin_addr = admin_listener.local_addr()?;
+        let (grpc_addr, admin_addr) = (grpc_listener.local_addr()?, admin_listener.local_addr()?);
 
         let node = config.advertised_addr.to_string();
         if let Some(storage) = &context.storage {
@@ -127,6 +135,20 @@ impl SignallingService {
         let _ = engine_slot.set(Arc::clone(&engine));
 
         let (stop_tx, stop_rx) = watch::channel(false);
+        let control = ControlApi {
+            engine: Arc::clone(&engine),
+            calls: Arc::clone(&calls),
+            location: Arc::clone(&location),
+            relay: Arc::clone(&relay),
+            service_name: context.info.name.clone(),
+            started_at: context.info.started_at,
+        };
+        let grpc = tonic::transport::Server::builder()
+            .add_service(SipServiceServer::new(control))
+            .serve_with_incoming_shutdown(
+                TcpListenerStream::new(grpc_listener),
+                stopped(stop_rx.clone()),
+            );
         let admin = axum::serve(
             admin_listener,
             admin::router(AdminState {
@@ -142,6 +164,11 @@ impl SignallingService {
             metrics.register_gauge("voip_registrations_active", "Phones currently registered");
         let housekeeping = housekeeping(location, legs, Arc::clone(&calls), registrations, stop_rx);
         let tasks = vec![
+            tokio::spawn(async move {
+                if let Err(error) = grpc.await {
+                    error!(%error, "gRPC server failed");
+                }
+            }),
             tokio::spawn(async move {
                 if let Err(error) = admin.await {
                     error!(%error, "administration server failed");
@@ -162,6 +189,7 @@ impl SignallingService {
             sip = %config.bind_addr,
             advertised = %config.advertised_addr,
             domain = config.domain,
+            grpc = %grpc_addr,
             admin = %admin_addr,
             "signalling service ready"
         );
@@ -174,8 +202,14 @@ impl SignallingService {
             stop_tx,
             sip_task,
             tasks,
+            grpc_addr,
             admin_addr,
         })
+    }
+
+    /// Address of the gRPC control interface.
+    pub fn grpc_addr(&self) -> SocketAddr {
+        self.grpc_addr
     }
 
     /// Address of `/health` and `/metrics`.
@@ -201,8 +235,8 @@ impl SignallingService {
         self.calls.close();
         self.writers.finish(STOP_TIMEOUT).await;
         for mut task in self.tasks {
-            // A client that keeps its connection open would hold the server
-            // for ever.
+            // A client that keeps its event stream open would hold the gRPC
+            // server for ever.
             if time::timeout(Duration::from_secs(1), &mut task)
                 .await
                 .is_err()
