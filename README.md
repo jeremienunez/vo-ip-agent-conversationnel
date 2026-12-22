@@ -60,6 +60,7 @@ cd vo-ip-agent-conversationnel
 
 cp config/environments/dev.env.template .env
 sed -i "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env
+sed -i "s/^INTERNAL_GRPC_TOKEN=.*/INTERNAL_GRPC_TOKEN=$(openssl rand -hex 32)/" .env
 set -a; . ./.env; set +a
 
 cargo build --workspace              # the first build takes several minutes
@@ -138,6 +139,7 @@ The most useful ones:
 | `SIP_AUTH_MAX_FAILURES` | `10` | Wrong passwords before a phone has to wait |
 | `API_BIND_ADDR` | `127.0.0.1:3000` | Address of the REST API |
 | `JWT_SECRET` | required by the API | Signs the access tokens |
+| `INTERNAL_GRPC_TOKEN` | – | Secret between the API and the signalling service, required when they run on different machines |
 | `DATABASE_URL` | – | PostgreSQL: accounts, users, call journal |
 | `NATS_URL` | – | Event bus |
 | `OTLP_ENDPOINT` | – | Trace collector (OTLP/gRPC) |

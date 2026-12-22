@@ -23,11 +23,22 @@ struct Api {
 
 impl Api {
     async fn start(signalling: &str, storage: Option<Storage>) -> Self {
-        let env = Env::from_pairs([
+        Self::start_with(signalling, storage, &[]).await
+    }
+
+    /// Start with extra environment variables.
+    async fn start_with(
+        signalling: &str,
+        storage: Option<Storage>,
+        extra: &[(&str, &str)],
+    ) -> Self {
+        let mut vars = vec![
             ("JWT_SECRET", SECRET),
             ("SIGNALLING_GRPC_URL", signalling),
             ("SIP_DOMAIN", DOMAIN),
-        ]);
+        ];
+        vars.extend(extra);
+        let env = Env::from_pairs(vars);
         let config = ApiConfig::from_env(&env).unwrap();
         let state = AppState::new(&config, storage, &Metrics::new()).unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -150,6 +161,30 @@ async fn a_token_is_required_everywhere_but_on_the_probes() {
     let metrics = metrics.as_str().unwrap();
     let line = r#"voip_api_requests_total{method="GET",route="/api/v1/calls/:id",status="401"} 2"#;
     assert!(metrics.contains(line), "{metrics}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_signalling_service_only_obeys_who_knows_the_secret() {
+    const RIGHT: &str = "service-secret-0123456789-0123456789";
+    const WRONG: &str = "service-secret-0123456789-012345678X";
+    const VARIABLE: &str = "INTERNAL_GRPC_TOKEN";
+
+    let platform = Platform::start_with(&[(VARIABLE, RIGHT)]).await;
+    let signalling = format!("http://{}", platform.service.grpc_addr());
+    let admin = token("root", Role::Admin);
+
+    let api = Api::start_with(&signalling, None, &[(VARIABLE, RIGHT)]).await;
+    let (status, body) = api.get("/api/v1/stats", &admin).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // The token of the client is valid: it must not be told to log in again.
+    let without = Api::start(&signalling, None).await;
+    let with_another = Api::start_with(&signalling, None, &[(VARIABLE, WRONG)]).await;
+    for api in [without, with_another] {
+        let (status, body) = api.get("/api/v1/stats", &admin).await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+        assert_eq!(body["error"]["code"], "SIGNALLING_UNAVAILABLE");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

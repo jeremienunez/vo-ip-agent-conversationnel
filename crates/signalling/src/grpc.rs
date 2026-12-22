@@ -1,7 +1,7 @@
 //! gRPC control interface (`voip.sip.SipService`).
 //!
-//! It has no authentication of its own: it must only be reachable by the
-//! other services of the platform. The REST API is the public entry point.
+//! It is meant for the other services of the platform, which prove who they are
+//! with `INTERNAL_GRPC_TOKEN`. The REST API is the public entry point.
 
 // The size of `Status` is tonic's choice, and its traits impose it.
 #![allow(clippy::result_large_err)]

@@ -64,4 +64,5 @@ jobs:
       - run: docker compose --profile '*' config --quiet
         env:
           JWT_SECRET: only-used-to-validate-the-file
+          INTERNAL_GRPC_TOKEN: only-used-to-validate-the-file
       - run: docker build --build-arg PROFILE=dev .
