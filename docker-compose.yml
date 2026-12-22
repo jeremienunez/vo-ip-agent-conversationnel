@@ -3,6 +3,7 @@
 #
 #   cp config/environments/dev.env.template .env   # then fill in JWT_SECRET
 #   docker compose up -d --build                   # PostgreSQL, NATS, both services
+#   docker compose --profile observability up -d   # + Prometheus, Grafana, Loki, Tempo
 #
 # Every port is published on the loopback interface only, except SIP and RTP,
 # which follow SIP_ADVERTISED_IP.
@@ -21,6 +22,7 @@ x-service-environment: &service-environment
   LOG_LEVEL: ${LOG_LEVEL:-info}
   DATABASE_URL: postgresql://voip:${POSTGRES_PASSWORD:-voip_secret}@postgres:5432/voip
   SIP_DOMAIN: ${SIP_DOMAIN:-voip.local}
+  # Set to http://tempo:4317 with the observability profile.
   OTLP_ENDPOINT: ${OTLP_ENDPOINT:-}
 
 x-healthcheck-defaults: &healthcheck-defaults
@@ -233,6 +235,84 @@ services:
     networks:
       - voip-network
 
+  # ============================================
+  # OBSERVABILITY STACK (--profile observability)
+  # ============================================
+
+  # Prometheus - metrics
+  prometheus:
+    image: prom/prometheus:v2.54.0
+    profiles: ["observability"]
+    container_name: voip-prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    volumes:
+      - ./config/prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/healthy"]
+    networks:
+      - voip-network
+
+  # Grafana - dashboards, on port 3001 because the API uses 3000
+  grafana:
+    image: grafana/grafana:11.4.0
+    profiles: ["observability"]
+    container_name: voip-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./config/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:3000/api/health"]
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+    networks:
+      - voip-network
+
+  # Loki - log store. No agent ships the container logs to it yet.
+  loki:
+    image: grafana/loki:3.3.0
+    profiles: ["observability"]
+    container_name: voip-loki
+    command: -config.file=/etc/loki/config.yml
+    volumes:
+      - ./config/loki/config.yml:/etc/loki/config.yml:ro
+      - loki_data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    networks:
+      - voip-network
+
+  # Tempo - traces (set OTLP_ENDPOINT=http://tempo:4317)
+  tempo:
+    image: grafana/tempo:2.7.0
+    profiles: ["observability"]
+    container_name: voip-tempo
+    command: ["-config.file=/etc/tempo.yml"]
+    # The image runs as an unprivileged user that cannot write to a new volume.
+    user: "0"
+    volumes:
+      - ./config/tempo/tempo.yml:/etc/tempo.yml:ro
+      - tempo_data:/var/tempo
+    ports:
+      - "127.0.0.1:3200:3200" # Query API
+      - "127.0.0.1:4317:4317" # OTLP gRPC receiver
+    networks:
+      - voip-network
+
 networks:
   voip-network:
     driver: bridge
@@ -243,3 +323,7 @@ volumes:
   nats_data:
   consul_data:
   kong_db_data:
+  prometheus_data:
+  grafana_data:
+  loki_data:
+  tempo_data:
