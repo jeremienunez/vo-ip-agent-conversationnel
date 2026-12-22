@@ -167,7 +167,9 @@ servers of `docker compose` can be used. See [`tests/README.md`](tests/README.md
 - G.711 only. No WebRTC.
 - A single signalling instance: registrations and live calls are kept in its
   memory, and are lost when it restarts.
-- Capacity has not been measured yet.
+- Capacity is only roughly known. In one short SIPp run, on one machine and
+  without RTP, an optimised build connected 1,000 calls out of 1,000 at 100
+  calls per second, with a peak of 534 calls and 187 MB of memory.
 
 The next steps are in [`TODO.md`](TODO.md), the design documents in
 [`docs/`](docs/).

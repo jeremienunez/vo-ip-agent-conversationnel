@@ -61,7 +61,7 @@
 ### Performance
 - [ ] Benchmark avec `criterion` - Baseline de performance
 - [ ] Profiling mémoire systématique - `miri`, `heaptrack`
-- [ ] Load testing - 1000 appels simultanés objectif
+- [ ] Load testing - 1000 appels simultanés objectif (premier essai court, sans RTP : 100 appels/s, 534 simultanés, 187 Mo)
 - [ ] Connection pooling - Redis, PostgreSQL
 
 ### Sécurité
