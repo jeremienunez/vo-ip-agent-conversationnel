@@ -4,6 +4,7 @@
 |----|------|-----------|
 | `crates/*/src` | Tests unitaires, à côté du code | – |
 | `crates/signalling/tests/calls.rs` | Appels entre de vrais agents SIP, avec audio dans les deux sens | – |
+| `crates/signalling/tests/replay.rs` | Un enregistrement capturé ne peut pas être rejoué | – |
 | `crates/signalling/tests/sipp.rs` | Interopérabilité avec SIPp, une pile SIP indépendante | `sipp` (paquet `sip-tester`) |
 | `crates/api/tests/rest.rs` | API REST devant un vrai service de signalisation | PostgreSQL pour le dernier test |
 | `crates/common/tests/` | Stockage et bus d'événements | PostgreSQL, NATS |

@@ -5556,6 +5556,7 @@ dependencies = [
  "axum",
  "chrono",
  "dashmap",
+ "md-5 0.10.6",
  "parking_lot 0.12.5",
  "prometheus",
  "prost-types 0.13.5",
