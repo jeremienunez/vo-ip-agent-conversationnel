@@ -54,6 +54,8 @@ hostname = "0.4"
 
 [build-dependencies]
 tonic-build = { workspace = true }
+protox = { workspace = true }
+prost = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util", "macros"] }

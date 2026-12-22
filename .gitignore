@@ -96,9 +96,9 @@ perf.data.old
 flamegraph.svg
 /profiling/
 
-# Core dumps
-core
-core.*
+# Core dumps. Only at the root: a bare "core" would also ignore crates/core.
+/core
+/core.[0-9]*
 *.core
 
 # Generated documentation
