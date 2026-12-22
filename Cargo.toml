@@ -79,7 +79,8 @@ thiserror = "1.0"
 color-eyre = "0.6"
 
 # Security
-jsonwebtoken = "9.3"
+# Same version and cryptography as the SIP stack
+jsonwebtoken = { version = "12.0", default-features = false, features = ["aws_lc_rs"] }
 argon2 = "0.5"
 ring = "0.17"
 md-5 = "0.10"
