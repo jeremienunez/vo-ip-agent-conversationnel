@@ -1370,6 +1370,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "hdrhistogram"
+version = "7.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f49d1053f4708f0af3cf9fc5bffc7e68a914a3c45becb231c80068c9c3f78bea"
+dependencies = [
+ "byteorder",
+ "num-traits",
+]
+
+[[package]]
 name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5114,6 +5124,7 @@ checksum = "ebe5ef63511595f1344e2d5cfa636d973292adc0eec1f0ad45fae9f0851ab1d4"
 dependencies = [
  "futures-core",
  "futures-util",
+ "hdrhistogram",
  "indexmap 2.15.0",
  "pin-project-lite",
  "slab",
@@ -5521,14 +5532,22 @@ name = "voip-signalling"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "chrono",
  "dashmap",
+ "md-5 0.10.6",
+ "parking_lot 0.12.5",
+ "prometheus",
+ "prost-types 0.13.5",
  "rvoip-sip",
  "serde",
+ "serde_json",
  "tokio",
+ "tower 0.5.3",
  "tracing",
  "uuid",
  "voip-common",
+ "voip-media",
 ]
 
 [[package]]

@@ -53,20 +53,20 @@ run_valgrind() {
 # Function to run heaptrack
 run_heaptrack() {
     echo -e "${YELLOW}[HEAPTRACK] Profiling heap allocations...${NC}"
-    cargo build --release --bin main
+    cargo build --release --bin voip-signalling
 
-    if [[ -f "target/release/main" ]]; then
-        heaptrack target/release/main &
+    if [[ -f "target/release/voip-signalling" ]]; then
+        heaptrack target/release/voip-signalling &
         PID=$!
         sleep 5
         kill $PID 2>/dev/null || true
 
         # Move heaptrack output
-        mv heaptrack.main.*.gz "$REPORT_DIR/" 2>/dev/null || true
+        mv heaptrack.voip-signalling.* "$REPORT_DIR/" 2>/dev/null || true
         echo -e "${GREEN}✓ Heaptrack data saved to $REPORT_DIR/heaptrack.*.gz${NC}"
         echo "  View with: heaptrack_gui $REPORT_DIR/heaptrack.*.gz"
     else
-        echo -e "${YELLOW}  No main binary found, skipping heaptrack${NC}"
+        echo -e "${YELLOW}  No voip-signalling binary found, skipping heaptrack${NC}"
     fi
 }
 

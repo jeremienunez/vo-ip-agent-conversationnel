@@ -7,14 +7,21 @@ authors.workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
+axum = { workspace = true }
 chrono = { workspace = true }
 dashmap = { workspace = true }
+parking_lot = { workspace = true }
+prometheus = { workspace = true }
+prost-types = "0.13"
 rvoip-sip = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 voip-common = { path = "../common" }
+voip-media = { path = "../media" }
 
 [dev-dependencies]
-voip-common = { path = "../common" }
+md-5 = { workspace = true }
+tower = { workspace = true }
