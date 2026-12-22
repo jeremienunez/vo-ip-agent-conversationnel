@@ -5520,9 +5520,14 @@ dependencies = [
 name = "voip-signalling"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "chrono",
+ "dashmap",
+ "rvoip-sip",
  "serde",
  "tokio",
  "tracing",
+ "uuid",
  "voip-common",
 ]
 
