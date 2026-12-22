@@ -88,9 +88,10 @@ impl JwtKeys {
                 "JWT_SECRET must have at least {MIN_SECRET_BYTES} characters"
             )));
         }
+        let refused = |e| VoipError::Config(format!("JWT_SECRET refused: {e}"));
         Ok(Self {
-            encoding: EncodingKey::from_secret(secret.as_bytes()),
-            decoding: DecodingKey::from_secret(secret.as_bytes()),
+            encoding: EncodingKey::from_secret(secret.as_bytes()).map_err(refused)?,
+            decoding: DecodingKey::from_secret(secret.as_bytes()).map_err(refused)?,
         })
     }
 

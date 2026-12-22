@@ -37,6 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `docker-compose.yml`: Grafana moves to port 3001, and Consul, Redis, Kong and
   the observability stack are optional profiles
 
+### Security
+- `jsonwebtoken` 9 → 12: fixes GHSA-h395-gr6q-cpjc
+
 ### Fixed
 - `docker-compose.yml` was not valid YAML and mounted files that did not exist
 - `.gitignore` ignored every directory called `core`, including `crates/core`
