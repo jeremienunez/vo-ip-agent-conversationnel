@@ -22,6 +22,12 @@ pub struct MediaRelay {
     stop_tx: watch::Sender<bool>,
 }
 
+impl Default for MediaRelay {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MediaRelay {
     /// Build a new media relay instance.
     pub fn new() -> Self {

@@ -85,7 +85,8 @@ impl EventBus {
 
     /// Subscribe to events
     pub async fn subscribe(&self, subject: &str) -> Result<Subscriber> {
-        let subscriber = self.client
+        let subscriber = self
+            .client
             .subscribe(subject.to_string())
             .await
             .map_err(|e| VoipError::Nats(Box::new(e)))?;
@@ -101,7 +102,8 @@ impl EventBus {
 
     /// Subscribe to a queue group (load balancing)
     pub async fn queue_subscribe(&self, subject: &str, queue: &str) -> Result<Subscriber> {
-        let subscriber = self.client
+        let subscriber = self
+            .client
             .queue_subscribe(subject.to_string(), queue.to_string())
             .await
             .map_err(|e| VoipError::Nats(Box::new(e)))?;
@@ -125,7 +127,8 @@ impl EventBus {
         let payload = bincode::serialize(request)
             .map_err(|e| VoipError::Internal(format!("Failed to serialize request: {}", e)))?;
 
-        let response = self.client
+        let response = self
+            .client
             .request(subject.to_string(), Bytes::from(payload))
             .await
             .map_err(|e| VoipError::Nats(Box::new(e)))?;
@@ -157,6 +160,7 @@ pub trait EventHandler: Send + Sync {
 }
 
 /// Event processor that runs handlers
+#[derive(Default)]
 pub struct EventProcessor {
     handlers: Vec<Arc<dyn EventHandler>>,
 }

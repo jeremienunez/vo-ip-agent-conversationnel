@@ -20,6 +20,12 @@ pub struct SignallingService {
     shutdown_tx: broadcast::Sender<()>,
 }
 
+impl Default for SignallingService {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SignallingService {
     /// Create a new signalling service instance.
     pub fn new() -> Self {

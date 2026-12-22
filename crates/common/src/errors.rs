@@ -47,7 +47,7 @@ pub enum VoipError {
 
     /// gRPC error
     #[error("gRPC error: {0}")]
-    Grpc(#[from] tonic::Status),
+    Grpc(Box<tonic::Status>),
 
     /// Message queue error
     #[error("NATS error: {0}")]
@@ -90,13 +90,17 @@ pub enum VoipError {
     Other(#[from] anyhow::Error),
 }
 
+impl From<tonic::Status> for VoipError {
+    fn from(status: tonic::Status) -> Self {
+        Self::Grpc(Box::new(status))
+    }
+}
+
 impl VoipError {
     /// Convert to gRPC status
     pub fn to_status(&self) -> tonic::Status {
         match self {
-            Self::Config(msg) | Self::Validation(msg) => {
-                tonic::Status::invalid_argument(msg)
-            }
+            Self::Config(msg) | Self::Validation(msg) => tonic::Status::invalid_argument(msg),
             Self::Auth(msg) => tonic::Status::unauthenticated(msg),
             Self::Unauthorized(msg) => tonic::Status::permission_denied(msg),
             Self::NotFound(msg) => tonic::Status::not_found(msg),
@@ -104,7 +108,7 @@ impl VoipError {
             Self::RateLimit(msg) => tonic::Status::resource_exhausted(msg),
             Self::Timeout(msg) => tonic::Status::deadline_exceeded(msg),
             Self::Unavailable(msg) => tonic::Status::unavailable(msg),
-            Self::Grpc(status) => status.clone(),
+            Self::Grpc(status) => tonic::Status::clone(status),
             _ => tonic::Status::internal(self.to_string()),
         }
     }
@@ -182,7 +186,10 @@ mod tests {
 
     #[test]
     fn test_error_codes() {
-        assert_eq!(VoipError::Config("test".into()).error_code(), "CONFIG_ERROR");
+        assert_eq!(
+            VoipError::Config("test".into()).error_code(),
+            "CONFIG_ERROR"
+        );
         assert_eq!(VoipError::Auth("test".into()).error_code(), "AUTH_FAILED");
         assert_eq!(VoipError::NotFound("test".into()).error_code(), "NOT_FOUND");
     }
