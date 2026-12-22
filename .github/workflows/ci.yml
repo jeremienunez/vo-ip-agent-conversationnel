@@ -55,3 +55,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: sudo apt-get update && sudo apt-get install -y sip-tester
       - run: cargo test --workspace --locked -- --include-ignored
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose --profile '*' config --quiet
+        env:
+          JWT_SECRET: only-used-to-validate-the-file
+      - run: docker build --build-arg PROFILE=dev .
