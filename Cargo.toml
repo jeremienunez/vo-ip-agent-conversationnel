@@ -41,7 +41,7 @@ async-nats = "0.47"
 nats = "0.25"
 
 # Database
-sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "chrono", "migrate"] }
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "chrono", "macros", "migrate"] }
 sea-orm = { version = "2.0", features = ["sqlx-postgres", "runtime-tokio-rustls"] }
 redis = { version = "0.27", features = ["tokio-comp", "connection-manager", "streams"] }
 
@@ -81,6 +81,7 @@ color-eyre = "0.6"
 jsonwebtoken = "9.3"
 argon2 = "0.5"
 ring = "0.17"
+md-5 = "0.10"
 rustls = "0.23"
 rustls-pemfile = "2.2"
 

@@ -1,8 +1,10 @@
 //! Common types, utilities, and proto definitions for VoIP microservices
 
+pub mod digest;
 pub mod env;
 pub mod errors;
 pub mod events;
+pub mod storage;
 pub mod telemetry;
 pub mod types;
 
@@ -43,6 +45,7 @@ pub mod proto {
 pub use env::Env;
 pub use errors::{Result, VoipError};
 pub use events::{EventBus, EventHandler};
+pub use storage::Storage;
 pub use telemetry::{init_telemetry, Metrics, TelemetryGuard, TraceContext};
 pub use types::{CallId, ServiceConfig, ServiceInfo};
 
@@ -56,6 +59,8 @@ pub struct ServiceContext {
     pub metrics: Metrics,
     /// Present when `NATS_URL` is set.
     pub events: Option<EventBus>,
+    /// Present when `DATABASE_URL` is set.
+    pub storage: Option<Storage>,
 }
 
 /// Connect a service to the backends its configuration names.
@@ -69,18 +74,24 @@ pub async fn init_service(config: &ServiceConfig) -> Result<ServiceContext> {
         Some(url) => Some(EventBus::connect(url).await?.with_service_name(&info.name)),
         None => None,
     };
+    let storage = match &config.postgres_url {
+        Some(url) => Some(Storage::connect(url).await?),
+        None => None,
+    };
 
     tracing::info!(
         service = %info.name,
         version = %info.version,
         instance_id = %info.instance_id,
         nats = events.is_some(),
+        postgres = storage.is_some(),
         "service initialised"
     );
     Ok(ServiceContext {
         info,
         metrics: Metrics::new(),
         events,
+        storage,
     })
 }
 
@@ -98,6 +109,7 @@ mod tests {
     async fn service_starts_without_optional_backends() {
         let context = init_service(&ServiceConfig::default()).await.unwrap();
         assert!(context.events.is_none());
+        assert!(context.storage.is_none());
     }
 
     #[tokio::test]
