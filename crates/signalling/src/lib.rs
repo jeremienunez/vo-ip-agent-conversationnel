@@ -35,6 +35,7 @@ use tracing::{error, info, warn};
 
 use voip_common::proto::common::EventType;
 use voip_common::proto::sip::sip_service_server::SipServiceServer;
+use voip_common::service_token::RequireToken;
 use voip_common::{Result, ServiceContext, VoipError};
 use voip_media::MediaRelay;
 
@@ -151,7 +152,10 @@ impl SignallingService {
             started_at: context.info.started_at,
         };
         let grpc = tonic::transport::Server::builder()
-            .add_service(SipServiceServer::new(control))
+            .add_service(SipServiceServer::with_interceptor(
+                control,
+                RequireToken(config.grpc_token.clone()),
+            ))
             .serve_with_incoming_shutdown(
                 TcpListenerStream::new(grpc_listener),
                 stopped(stop_rx.clone()),

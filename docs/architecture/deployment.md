@@ -53,7 +53,8 @@ Les services lisent uniquement des variables d'environnement. Une variable vide 
 | `SIP_MAX_EXPIRES_SECS` | `3600` | Durée maximale d'un enregistrement |
 | `SIP_AUTH_MAX_FAILURES` | `10` | Mots de passe faux acceptés d'un même téléphone avant de le faire attendre, dix fois plus pour une adresse IP entière ; `0` désactive |
 | `SIP_AUTH_BLOCK_SECS` | `300` | Durée de cette attente |
-| `GRPC_BIND_ADDR` | `127.0.0.1:50051` | Interface de contrôle, **sans authentification** : ne l'exposer qu'à l'API |
+| `GRPC_BIND_ADDR` | `127.0.0.1:50051` | Interface de contrôle, à n'exposer qu'à l'API |
+| `INTERNAL_GRPC_TOKEN` | – | Secret attendu sur cette interface, 32 caractères au moins. Obligatoire si `GRPC_BIND_ADDR` est joignable d'une autre machine. Il circule en clair : garder un réseau privé entre les services |
 | `ADMIN_BIND_ADDR` | `127.0.0.1:8081` | `/health` et `/metrics` |
 | `NATS_URL` | – | Bus d'événements, identifiants compris |
 | `CONSUL_ADDR` | – | Enregistre le service dans Consul |
@@ -65,6 +66,7 @@ Les services lisent uniquement des variables d'environnement. Une variable vide 
 | `JWT_SECRET` | obligatoire | Signe les jetons, 32 caractères au moins |
 | `API_BIND_ADDR` | `127.0.0.1:3000` | Adresse d'écoute HTTP |
 | `SIGNALLING_GRPC_URL` | `http://127.0.0.1:50051` | Interface de contrôle de la signalisation |
+| `INTERNAL_GRPC_TOKEN` | – | Le même secret que celui de la signalisation |
 | `SIP_DOMAIN` | `127.0.0.1` | Doit être le même que celui de la signalisation |
 
 ## 5. Supervision & Alerting

@@ -1,7 +1,8 @@
 # Development environment. Not meant for production: passwords have defaults
 # and the traffic between containers is not encrypted.
 #
-#   cp config/environments/dev.env.template .env   # then fill in JWT_SECRET
+#   cp config/environments/dev.env.template .env   # then fill in JWT_SECRET and
+#                                                  # INTERNAL_GRPC_TOKEN
 #   docker compose up -d --build                   # PostgreSQL, NATS, both services
 #   docker compose --profile observability up -d   # + Prometheus, Grafana, Loki, Tempo
 #
@@ -56,6 +57,7 @@ services:
       RTP_PORT_MIN: 16384
       RTP_PORT_MAX: 16483
       GRPC_BIND_ADDR: 0.0.0.0:50051
+      INTERNAL_GRPC_TOKEN: &grpc-token ${INTERNAL_GRPC_TOKEN:?set INTERNAL_GRPC_TOKEN in .env, for example with openssl rand -hex 32}
       ADMIN_BIND_ADDR: 0.0.0.0:8081
     ports:
       - "${SIP_ADVERTISED_IP:-127.0.0.1}:5060:5060/udp"
@@ -81,6 +83,7 @@ services:
       SERVICE_NAME: voip-api
       API_BIND_ADDR: 0.0.0.0:3000
       SIGNALLING_GRPC_URL: http://signalling:50051
+      INTERNAL_GRPC_TOKEN: *grpc-token
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env, for example with openssl rand -hex 32}
     ports:
       - "127.0.0.1:3000:3000"

@@ -2,7 +2,7 @@
 
 use std::net::SocketAddr;
 
-use voip_common::{Env, Result, VoipError};
+use voip_common::{Env, Result, ServiceToken, VoipError};
 
 use crate::auth::JwtKeys;
 
@@ -11,6 +11,8 @@ pub struct ApiConfig {
     pub bind_addr: SocketAddr,
     /// gRPC address of the signalling service.
     pub signalling_url: String,
+    /// Secret sent to the signalling service.
+    pub signalling_token: Option<ServiceToken>,
     pub jwt: JwtKeys,
     /// Digest realm of the devices created through the API. It must be the
     /// `SIP_DOMAIN` of the signalling service.
@@ -25,6 +27,7 @@ impl ApiConfig {
             signalling_url: env
                 .get("SIGNALLING_GRPC_URL")
                 .unwrap_or_else(|| "http://127.0.0.1:50051".to_string()),
+            signalling_token: ServiceToken::from_env(env)?,
             jwt: Self::jwt_from_env(env)?,
             sip_domain: env
                 .get("SIP_DOMAIN")
