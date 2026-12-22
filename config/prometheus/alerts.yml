@@ -1,0 +1,55 @@
+# Alerts of docs/architecture/observability.md. No Alertmanager is configured:
+# they are visible in the Prometheus interface.
+groups:
+  - name: voip
+    rules:
+      - alert: HighCallSetupFailureRate
+        expr: |
+          sum(rate(voip_calls_total{outcome="failed"}[5m]))
+            / sum(rate(voip_calls_total[5m])) > 0.05
+        for: 5m
+        annotations:
+          summary: More than 5% of the calls fail
+
+      # The buckets of the histogram include 0.05.
+      - alert: HighRTPPacketLoss
+        expr: |
+          1 - sum(rate(voip_rtp_packet_loss_ratio_bucket{le="0.05"}[5m]))
+            / sum(rate(voip_rtp_packet_loss_ratio_count[5m])) > 0.05
+        for: 1m
+        annotations:
+          summary: More than 5% of the audio streams lose over 5% of their packets
+
+      - alert: RegistrationDrop
+        expr: |
+          sum(voip_registrations_active)
+            < 0.7 * sum(avg_over_time(voip_registrations_active[1h] offset 5m))
+        for: 5m
+        annotations:
+          summary: 30% fewer phones registered than during the last hour
+
+      - alert: APIErrorRate
+        expr: |
+          sum(rate(voip_api_requests_total{status=~"5.."}[5m]))
+            / sum(rate(voip_api_requests_total[5m])) > 0.02
+        for: 5m
+        annotations:
+          summary: More than 2% of the API requests fail
+
+      - alert: CallJournalErrors
+        expr: increase(voip_call_journal_errors_total[5m]) > 0
+        annotations:
+          summary: Call records are not written to the database
+
+      # Budget of ADR-001: 250 MB per service.
+      - alert: MemoryBudgetExceeded
+        expr: voip_process_resident_memory_bytes > 0.8 * 250e6
+        for: 5m
+        annotations:
+          summary: "{{ $labels.job }} uses over 80% of its memory budget"
+
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        annotations:
+          summary: "{{ $labels.job }} does not answer"

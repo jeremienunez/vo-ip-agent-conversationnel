@@ -1,7 +1,10 @@
 # Configuration
 
-- `environments/` : modèles de fichiers `.env` spécifiques aux environnements (`dev`, `staging`, `prod`). Copier un modèle et renseigner les secrets localement.
-- `docker/` : manifestes Docker Compose / override pour le développement, tests, démonstrations.
+- `environments/` : modèles de fichiers `.env`. Copier `dev.env.template` en `.env` à la racine et renseigner les secrets localement.
+- `prometheus/` : collecte et règles d'alerte.
+- `grafana/` : sources de données et tableaux de bord.
+- `loki/`, `tempo/` : stockage des journaux et des traces pour le développement.
+- `docker/` : réservé aux variantes de Docker Compose. Le fichier principal est `docker-compose.yml`, à la racine.
 
 ## Bonnes pratiques
 - Ne versionnez jamais les secrets effectifs. Utilisez des fichiers suffixés `.template`.

@@ -1,26 +1,104 @@
-version: '3.9'
+# Development environment. Not meant for production: passwords have defaults
+# and the traffic between containers is not encrypted.
+#
+#   cp config/environments/dev.env.template .env   # then fill in JWT_SECRET
+#   docker compose up -d --build                   # PostgreSQL, NATS, both services
+#   docker compose --profile observability up -d   # + Prometheus, Grafana, Loki, Tempo
+#
+# Every port is published on the loopback interface only, except SIP and RTP,
+# which follow SIP_ADVERTISED_IP.
 
-x-common-variables: &common-variables
+name: voip
+
+x-service: &service
+  build: .
+  image: voip-platform:dev
+  restart: unless-stopped
+  networks:
+    - voip-network
+
+x-service-environment: &service-environment
   ENVIRONMENT: development
-  RUST_LOG: info
-  RUST_BACKTRACE: 1
-  OTLP_ENDPOINT: http://tempo:4317
-  NATS_URL: nats://nats:4222
-  REDIS_URL: redis://redis:6379
-  CONSUL_ADDR: http://consul:8500
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  DATABASE_URL: postgresql://voip:${POSTGRES_PASSWORD:-voip_secret}@postgres:5432/voip
+  SIP_DOMAIN: ${SIP_DOMAIN:-voip.local}
+  # Set to http://tempo:4317 with the observability profile.
+  OTLP_ENDPOINT: ${OTLP_ENDPOINT:-}
 
 x-healthcheck-defaults: &healthcheck-defaults
-  interval: 30s
-  timeout: 10s
-  retries: 3
-  start_period: 40s
+  interval: 10s
+  timeout: 5s
+  retries: 5
+  start_period: 20s
 
 services:
+  # ============================================
+  # VOIP SERVICES
+  # ============================================
+
+  # SIP registrar, call control and RTP relay
+  signalling:
+    <<: *service
+    container_name: voip-signalling
+    command: ["voip-signalling"]
+    environment:
+      <<: *service-environment
+      SERVICE_NAME: signalling-service
+      NATS_URL: nats://voip:${NATS_PASSWORD:-nats_secret}@nats:4222
+      # Set to http://consul:8500 with the consul profile.
+      CONSUL_ADDR: ${CONSUL_ADDR:-}
+      SIP_BIND_ADDR: 0.0.0.0:5060
+      # Address the phones can reach: the LAN address of this machine as soon
+      # as a phone runs elsewhere.
+      SIP_ADVERTISED_IP: ${SIP_ADVERTISED_IP:-127.0.0.1}
+      SIP_ACCOUNTS: ${SIP_ACCOUNTS:-}
+      # Small range: Docker opens one forwarding rule per port.
+      RTP_PORT_MIN: 16384
+      RTP_PORT_MAX: 16483
+      GRPC_BIND_ADDR: 0.0.0.0:50051
+      ADMIN_BIND_ADDR: 0.0.0.0:8081
+    ports:
+      - "${SIP_ADVERTISED_IP:-127.0.0.1}:5060:5060/udp"
+      - "${SIP_ADVERTISED_IP:-127.0.0.1}:5060:5060/tcp"
+      - "${SIP_ADVERTISED_IP:-127.0.0.1}:16384-16483:16384-16483/udp"
+      - "127.0.0.1:8081:8081"
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/health"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+
+  # REST API
+  api:
+    <<: *service
+    container_name: voip-api
+    command: ["voip-api"]
+    environment:
+      <<: *service-environment
+      SERVICE_NAME: voip-api
+      API_BIND_ADDR: 0.0.0.0:3000
+      SIGNALLING_GRPC_URL: http://signalling:50051
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env, for example with openssl rand -hex 32}
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/health"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      signalling:
+        condition: service_healthy
+
   # ============================================
   # INFRASTRUCTURE SERVICES
   # ============================================
 
-  # PostgreSQL - Primary Database
+  # PostgreSQL - users, devices and call journal. The services create the
+  # schema themselves (crates/common/migrations).
   postgres:
     image: postgres:16-alpine
     container_name: voip-postgres
@@ -28,80 +106,77 @@ services:
       POSTGRES_DB: voip
       POSTGRES_USER: voip
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-voip_secret}
-      POSTGRES_INIT
-
-DB_ENCODING: UTF8
-      POSTGRES_INIT_DB_ARGS: --auth-local=md5
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --auth-local=scram-sha-256
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./scripts/sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       <<: *healthcheck-defaults
-      test: ["CMD-SHELL", "pg_isready -U voip"]
+      test: ["CMD-SHELL", "pg_isready -U voip -d voip"]
     networks:
       - voip-network
 
-  # Redis - Cache & Session Store
-  redis:
-    image: redis:7-alpine
-    container_name: voip-redis
-    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redis_secret}
-    volumes:
-      - redis_data:/data
-    ports:
-      - "6379:6379"
-    healthcheck:
-      <<: *healthcheck-defaults
-      test: ["CMD", "redis-cli", "ping"]
-    networks:
-      - voip-network
-
-  # NATS - Message Queue & Event Bus
+  # NATS - event bus
   nats:
     image: nats:2.10-alpine
     container_name: voip-nats
-    command: |
-      -js
-      -sd /data
-      -m 8222
-      --auth ${NATS_TOKEN:-nats_secret}
-      --max_payload 4MB
+    command:
+      ["-js", "-sd", "/data", "-m", "8222", "--user", "voip", "--pass", "${NATS_PASSWORD:-nats_secret}"]
     volumes:
       - nats_data:/data
     ports:
-      - "4222:4222"  # Client connections
-      - "8222:8222"  # HTTP monitoring
-      - "6222:6222"  # Cluster routing
+      - "127.0.0.1:4222:4222" # Client connections
+      - "127.0.0.1:8222:8222" # HTTP monitoring
     healthcheck:
       <<: *healthcheck-defaults
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8222/healthz"]
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8222/healthz"]
     networks:
       - voip-network
 
-  # Consul - Service Discovery
+  # ============================================
+  # OPTIONAL: no service depends on them yet
+  # ============================================
+
+  # Consul - service discovery (set CONSUL_ADDR=http://consul:8500)
   consul:
-    image: consul:1.19
+    image: hashicorp/consul:1.19
+    profiles: ["consul"]
     container_name: voip-consul
     command: agent -server -bootstrap-expect=1 -ui -client=0.0.0.0
-    environment:
-      CONSUL_BIND_INTERFACE: eth0
-      CONSUL_CLIENT_INTERFACE: eth0
     volumes:
       - consul_data:/consul/data
     ports:
-      - "8500:8500"  # HTTP API & UI
-      - "8600:8600/udp"  # DNS
+      - "127.0.0.1:8500:8500" # HTTP API & UI
+      - "127.0.0.1:8600:8600/udp" # DNS
     healthcheck:
       <<: *healthcheck-defaults
       test: ["CMD", "consul", "members"]
     networks:
       - voip-network
 
-  # Kong - API Gateway
+  # Redis - planned for shared sessions, unused so far
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    container_name: voip-redis
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-redis_secret}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-redis_secret}
+    volumes:
+      - redis_data:/data
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+    networks:
+      - voip-network
+
+  # Kong - API gateway, no route is configured yet
   kong-database:
     image: postgres:16-alpine
+    profiles: ["kong"]
     container_name: voip-kong-db
     environment:
       POSTGRES_DB: kong
@@ -117,6 +192,7 @@ DB_ENCODING: UTF8
 
   kong-migration:
     image: kong:3.9
+    profiles: ["kong"]
     container_name: voip-kong-migration
     command: kong migrations bootstrap
     environment:
@@ -133,6 +209,7 @@ DB_ENCODING: UTF8
 
   kong:
     image: kong:3.9
+    profiles: ["kong"]
     container_name: voip-kong
     environment:
       KONG_DATABASE: postgres
@@ -145,14 +222,10 @@ DB_ENCODING: UTF8
       KONG_PROXY_ACCESS_LOG: /dev/stdout
       KONG_ADMIN_ERROR_LOG: /dev/stderr
       KONG_PROXY_ERROR_LOG: /dev/stderr
-      KONG_PLUGINS: bundled,prometheus,zipkin
-      KONG_TRACING_INSTRUMENTATIONS: all
-      KONG_TRACING_SAMPLING_RATE: 1.0
     ports:
-      - "8000:8000"  # HTTP Proxy
-      - "8443:8443"  # HTTPS Proxy
-      - "8001:8001"  # Admin API
-      - "8444:8444"  # Admin API SSL
+      - "127.0.0.1:8000:8000" # HTTP Proxy
+      - "127.0.0.1:8443:8443" # HTTPS Proxy
+      - "127.0.0.1:8001:8001" # Admin API
     healthcheck:
       <<: *healthcheck-defaults
       test: ["CMD", "kong", "health"]
@@ -163,47 +236,45 @@ DB_ENCODING: UTF8
       - voip-network
 
   # ============================================
-  # OBSERVABILITY STACK
+  # OBSERVABILITY STACK (--profile observability)
   # ============================================
 
-  # Prometheus - Metrics Collection
+  # Prometheus - metrics
   prometheus:
     image: prom/prometheus:v2.54.0
+    profiles: ["observability"]
     container_name: voip-prometheus
     command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-      - '--web.console.libraries=/etc/prometheus/console_libraries'
-      - '--web.console.templates=/etc/prometheus/consoles'
-      - '--web.enable-lifecycle'
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
     volumes:
-      - ./config/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./config/prometheus:/etc/prometheus:ro
       - prometheus_data:/prometheus
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     healthcheck:
       <<: *healthcheck-defaults
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/healthy"]
     networks:
       - voip-network
 
-  # Grafana - Dashboards & Visualization
+  # Grafana - dashboards, on port 3001 because the API uses 3000
   grafana:
     image: grafana/grafana:11.4.0
+    profiles: ["observability"]
     container_name: voip-grafana
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
-      GF_INSTALL_PLUGINS: redis-datasource,nats-datasource
-      GF_FEATURE_TOGGLES_ENABLE: traceToMetrics
     volumes:
       - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./config/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3001:3000"
     healthcheck:
       <<: *healthcheck-defaults
-      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:3000/api/health"]
     depends_on:
       - prometheus
       - loki
@@ -211,212 +282,48 @@ DB_ENCODING: UTF8
     networks:
       - voip-network
 
-  # Loki - Log Aggregation
+  # Loki - log store. No agent ships the container logs to it yet.
   loki:
     image: grafana/loki:3.3.0
+    profiles: ["observability"]
     container_name: voip-loki
     command: -config.file=/etc/loki/config.yml
     volumes:
       - ./config/loki/config.yml:/etc/loki/config.yml:ro
       - loki_data:/loki
     ports:
-      - "3100:3100"
-    healthcheck:
-      <<: *healthcheck-defaults
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3100/ready"]
+      - "127.0.0.1:3100:3100"
     networks:
       - voip-network
 
-  # Tempo - Distributed Tracing
+  # Tempo - traces (set OTLP_ENDPOINT=http://tempo:4317)
   tempo:
     image: grafana/tempo:2.7.0
+    profiles: ["observability"]
     container_name: voip-tempo
-    command: [ "-config.file=/etc/tempo.yml" ]
+    command: ["-config.file=/etc/tempo.yml"]
+    # The image runs as an unprivileged user that cannot write to a new volume.
+    user: "0"
     volumes:
       - ./config/tempo/tempo.yml:/etc/tempo.yml:ro
       - tempo_data:/var/tempo
     ports:
-      - "3200:3200"   # Tempo query frontend
-      - "4317:4317"   # OTLP gRPC receiver
-      - "4318:4318"   # OTLP HTTP receiver
-    healthcheck:
-      <<: *healthcheck-defaults
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3200/ready"]
+      - "127.0.0.1:3200:3200" # Query API
+      - "127.0.0.1:4317:4317" # OTLP gRPC receiver
     networks:
       - voip-network
-
-  # ============================================
-  # VOIP MICROSERVICES (To be built)
-  # ============================================
-
-  # # Gateway Service
-  # gateway:
-  #   build:
-  #     context: .
-  #     dockerfile: docker/services/gateway.Dockerfile
-  #   container_name: voip-gateway
-  #   environment:
-  #     <<: *common-variables
-  #     SERVICE_NAME: gateway
-  #     BIND_ADDR: 0.0.0.0:50051
-  #   ports:
-  #     - "50051:50051"
-  #   depends_on:
-  #     - consul
-  #     - nats
-  #     - redis
-  #   networks:
-  #     - voip-network
-
-  # # Auth Service
-  # auth:
-  #   build:
-  #     context: .
-  #     dockerfile: docker/services/auth.Dockerfile
-  #   container_name: voip-auth
-  #   environment:
-  #     <<: *common-variables
-  #     SERVICE_NAME: auth
-  #     BIND_ADDR: 0.0.0.0:50052
-  #     POSTGRES_URL: postgresql://voip:${POSTGRES_PASSWORD:-voip_secret}@postgres/voip
-  #   ports:
-  #     - "50052:50052"
-  #   depends_on:
-  #     - postgres
-  #     - consul
-  #     - nats
-  #   networks:
-  #     - voip-network
-
-  # # SIP Service
-  # sip:
-  #   build:
-  #     context: .
-  #     dockerfile: docker/services/sip.Dockerfile
-  #   container_name: voip-sip
-  #   environment:
-  #     <<: *common-variables
-  #     SERVICE_NAME: sip
-  #     BIND_ADDR: 0.0.0.0:50053
-  #     SIP_UDP_PORT: 5060
-  #     SIP_TCP_PORT: 5060
-  #     SIP_TLS_PORT: 5061
-  #   ports:
-  #     - "50053:50053"  # gRPC
-  #     - "5060:5060/udp"  # SIP UDP
-  #     - "5060:5060/tcp"  # SIP TCP
-  #     - "5061:5061"      # SIP TLS
-  #   depends_on:
-  #     - consul
-  #     - nats
-  #     - redis
-  #   networks:
-  #     - voip-network
-
-  # # Media Service
-  # media:
-  #   build:
-  #     context: .
-  #     dockerfile: docker/services/media.Dockerfile
-  #   container_name: voip-media
-  #   environment:
-  #     <<: *common-variables
-  #     SERVICE_NAME: media
-  #     BIND_ADDR: 0.0.0.0:50054
-  #     RTP_PORT_RANGE: 10000-20000
-  #   ports:
-  #     - "50054:50054"  # gRPC
-  #     - "10000-20000:10000-20000/udp"  # RTP ports
-  #   depends_on:
-  #     - consul
-  #     - nats
-  #   networks:
-  #     - voip-network
-
-  # # Routing Service
-  # routing:
-  #   build:
-  #     context: .
-  #     dockerfile: docker/services/routing.Dockerfile
-  #   container_name: voip-routing
-  #   environment:
-  #     <<: *common-variables
-  #     SERVICE_NAME: routing
-  #     BIND_ADDR: 0.0.0.0:50055
-  #     POSTGRES_URL: postgresql://voip:${POSTGRES_PASSWORD:-voip_secret}@postgres/voip
-  #   ports:
-  #     - "50055:50055"
-  #   depends_on:
-  #     - postgres
-  #     - consul
-  #     - nats
-  #   networks:
-  #     - voip-network
-
-  # # Provisioning Service
-  # provisioning:
-  #   build:
-  #     context: .
-  #     dockerfile: docker/services/provisioning.Dockerfile
-  #   container_name: voip-provisioning
-  #   environment:
-  #     <<: *common-variables
-  #     SERVICE_NAME: provisioning
-  #     BIND_ADDR: 0.0.0.0:50056
-  #     POSTGRES_URL: postgresql://voip:${POSTGRES_PASSWORD:-voip_secret}@postgres/voip
-  #   ports:
-  #     - "50056:50056"
-  #   depends_on:
-  #     - postgres
-  #     - consul
-  #     - nats
-  #   networks:
-  #     - voip-network
-
-  # # Monitoring Service
-  # monitoring:
-  #   build:
-  #     context: .
-  #     dockerfile: docker/services/monitoring.Dockerfile
-  #   container_name: voip-monitoring
-  #   environment:
-  #     <<: *common-variables
-  #     SERVICE_NAME: monitoring
-  #     BIND_ADDR: 0.0.0.0:50057
-  #   ports:
-  #     - "50057:50057"
-  #   depends_on:
-  #     - prometheus
-  #     - loki
-  #     - tempo
-  #     - consul
-  #     - nats
-  #   networks:
-  #     - voip-network
 
 networks:
   voip-network:
     driver: bridge
-    ipam:
-      config:
-        - subnet: 172.28.0.0/16
 
 volumes:
   postgres_data:
-    driver: local
   redis_data:
-    driver: local
   nats_data:
-    driver: local
   consul_data:
-    driver: local
   kong_db_data:
-    driver: local
   prometheus_data:
-    driver: local
   grafana_data:
-    driver: local
   loki_data:
-    driver: local
   tempo_data:
-    driver: local

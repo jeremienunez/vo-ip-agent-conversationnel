@@ -6,13 +6,15 @@ fmt:
 	$(CARGO) fmt
 
 lint:
-	$(CARGO) clippy --all-targets --all-features -- -D warnings
+	$(CARGO) fmt --check
+	$(CARGO) clippy --workspace --all-targets --all-features -- -D warnings
 
 test:
-	$(CARGO) test --all-targets
+	$(CARGO) test --workspace
 
+# Needs TEST_DATABASE_URL and TEST_NATS_URL, see tests/README.md
 test-integration:
-	$(CARGO) test --workspace --tests
+	$(CARGO) test --workspace -- --include-ignored
 
 miri:
 	$(CARGO) miri test --workspace
