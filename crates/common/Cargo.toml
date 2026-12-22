@@ -53,6 +53,9 @@ redis = { workspace = true }
 # System
 hostname = "0.4"
 
+# HTTP client (Consul registration)
+reqwest = { workspace = true }
+
 # Digest secrets
 md-5 = { workspace = true }
 
@@ -63,4 +66,4 @@ prost = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util", "macros"] }
-proptest = { workspace = true }
+axum = { workspace = true }
