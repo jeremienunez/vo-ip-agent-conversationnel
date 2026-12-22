@@ -7,14 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- SIP registrar with Digest authentication and calls between subscribers, built
+  on `rvoip-sip` (ADR-001): ringing on several phones, busy, no answer, cancel,
+  hold and resume
+- RTP relay between the phones, with G.711 µ-law/A-law transcoding and quality
+  measurements (packet loss, jitter, estimated MOS)
+- gRPC control interface of the signalling service
+- REST API: calls, statistics, journal, registrations, users and devices, with
+  JWT authentication and an OpenAPI description
+- PostgreSQL storage with migrations: users, devices, call journal
+- NATS connection and call and registration events
+- Consul registration
+- OTLP trace export, Prometheus metrics on both services
+- Orderly stop on SIGTERM and Ctrl+C: calls are hung up and journaled
+- End-to-end tests between SIP user agents, SIPp scenarios, PostgreSQL and NATS
+  tests, GitHub Actions workflow
+- Dockerfile, configuration of Prometheus, Grafana, Loki and Tempo, environment
+  template
+
+### Changed
+- The programs are now called `voip-signalling` and `voip-api` (previously
+  `main` and `api_server`)
+- Services listen on the loopback interface by default
+- Rust 1.95 or later, required by `rvoip-sip`
+- The Protocol Buffers compiler is no longer needed to build
+- `docker-compose.yml`: Grafana moves to port 3001, and Consul, Redis, Kong and
+  the observability stack are optional profiles
+
+### Fixed
+- `docker-compose.yml` was not valid YAML and mounted files that did not exist
+- `.gitignore` ignored every directory called `core`, including `crates/core`
+
+### Removed
+- `crates/core` from the workspace: it was listed but never committed, which
+  prevented any build
+
 ### To Add
-- Real SIP signalling implementation (REGISTER, INVITE, BYE)
-- RTP media relay functionality
-- NATS event bus connection
-- OpenTelemetry with new API
-- Service discovery with Consul
-- Authentication and authorization
-- Database persistence
+- See `TODO.md`
 
 ## [0.1.0] - 2025-09-21
 
