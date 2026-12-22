@@ -5,13 +5,13 @@ use std::sync::Arc;
 use tokio::signal;
 use tracing::info;
 
-use voip_common::{init_telemetry, Result, VoipError};
+use voip_common::{init_telemetry, types::ServiceConfig, Env, Result, VoipError};
 use voip_signalling::SignallingService;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let config = voip_common::types::ServiceConfig::default();
-    init_telemetry("signalling-service", &config)
+    let config = ServiceConfig::from_env(&Env::process(), "signalling-service");
+    init_telemetry(&config.name, &config)
         .map_err(|e| VoipError::Internal(format!("init telemetry failed: {}", e)))?;
     info!("starting signalling service");
 
