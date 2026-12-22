@@ -18,12 +18,14 @@ async fn main() -> Result<()> {
     let service = Arc::new(SignallingService::new());
     let handle = service.clone().spawn();
 
-    signal::ctrl_c().await
+    signal::ctrl_c()
+        .await
         .map_err(|e| VoipError::Internal(format!("waiting for ctrl+c failed: {}", e)))?;
     info!("ctrl+c received");
     service.shutdown();
 
-    handle.await
+    handle
+        .await
         .map_err(|e| VoipError::Internal(format!("joining signalling task failed: {}", e)))??;
     info!("signalling service stopped");
     Ok(())

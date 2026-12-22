@@ -5,7 +5,9 @@ pub mod events;
 pub mod telemetry;
 pub mod types;
 
-// Re-export generated proto code
+/// Generated gRPC contracts.
+// The generated code is not ours to lint.
+#[allow(clippy::all)]
 pub mod proto {
     pub mod common {
         tonic::include_proto!("voip.common");
@@ -37,7 +39,7 @@ pub mod proto {
 }
 
 // Re-export commonly used types
-pub use errors::{VoipError, Result};
+pub use errors::{Result, VoipError};
 pub use events::{EventBus, EventHandler};
 pub use telemetry::{init_telemetry, Metrics, TraceContext};
 pub use types::{CallId, ServiceConfig, ServiceInfo};
@@ -47,10 +49,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const SERVICE_PREFIX: &str = "voip";
 
 /// Initialize a service with common setup
-pub async fn init_service(
-    name: &str,
-    config: ServiceConfig,
-) -> Result<(ServiceInfo, EventBus)> {
+pub async fn init_service(name: &str, config: ServiceConfig) -> Result<(ServiceInfo, EventBus)> {
     // Initialize telemetry
     init_telemetry(name, &config)?;
 

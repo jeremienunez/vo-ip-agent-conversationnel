@@ -14,8 +14,8 @@ pub fn init_telemetry(service_name: &str, config: &ServiceConfig) -> Result<()> 
     // TODO: Re-enable OpenTelemetry when API is updated
 
     // Set up basic tracing subscriber without OpenTelemetry
-    let env_filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(&config.log_level));
+    let env_filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(&config.log_level));
 
     let fmt_layer = tracing_subscriber::fmt::layer()
         .with_target(false)
@@ -23,10 +23,7 @@ pub fn init_telemetry(service_name: &str, config: &ServiceConfig) -> Result<()> 
         .with_thread_ids(true)
         .json();
 
-    Registry::default()
-        .with(env_filter)
-        .with(fmt_layer)
-        .init();
+    Registry::default().with(env_filter).with(fmt_layer).init();
 
     info!(
         service = service_name,
@@ -36,7 +33,6 @@ pub fn init_telemetry(service_name: &str, config: &ServiceConfig) -> Result<()> 
 
     Ok(())
 }
-
 
 /// Metrics collector
 #[derive(Clone)]
@@ -54,8 +50,7 @@ impl Metrics {
 
     /// Register a counter
     pub fn register_counter(&self, name: &str, help: &str) -> prometheus::Counter {
-        let counter = prometheus::Counter::new(name, help)
-            .expect("Failed to create counter");
+        let counter = prometheus::Counter::new(name, help).expect("Failed to create counter");
 
         self.registry
             .register(Box::new(counter.clone()))
@@ -66,8 +61,7 @@ impl Metrics {
 
     /// Register a gauge
     pub fn register_gauge(&self, name: &str, help: &str) -> prometheus::Gauge {
-        let gauge = prometheus::Gauge::new(name, help)
-            .expect("Failed to create gauge");
+        let gauge = prometheus::Gauge::new(name, help).expect("Failed to create gauge");
 
         self.registry
             .register(Box::new(gauge.clone()))
@@ -78,10 +72,9 @@ impl Metrics {
 
     /// Register a histogram
     pub fn register_histogram(&self, name: &str, help: &str) -> prometheus::Histogram {
-        let histogram = prometheus::Histogram::with_opts(
-            prometheus::HistogramOpts::new(name, help),
-        )
-        .expect("Failed to create histogram");
+        let histogram =
+            prometheus::Histogram::with_opts(prometheus::HistogramOpts::new(name, help))
+                .expect("Failed to create histogram");
 
         self.registry
             .register(Box::new(histogram.clone()))
@@ -195,10 +188,8 @@ impl ServiceMetrics {
                 &format!("{}requests_in_flight", prefix),
                 "Number of requests currently being processed",
             ),
-            errors_total: metrics.register_counter(
-                &format!("{}errors_total", prefix),
-                "Total number of errors",
-            ),
+            errors_total: metrics
+                .register_counter(&format!("{}errors_total", prefix), "Total number of errors"),
         }
     }
 
@@ -230,7 +221,10 @@ mod tests {
     #[test]
     fn test_trace_context() {
         let mut headers = HashMap::new();
-        headers.insert("x-trace-id".to_string(), "12345678901234567890123456789012".to_string());
+        headers.insert(
+            "x-trace-id".to_string(),
+            "12345678901234567890123456789012".to_string(),
+        );
         headers.insert("x-span-id".to_string(), "1234567890123456".to_string());
         headers.insert("x-trace-flags".to_string(), "1".to_string());
 
@@ -239,7 +233,10 @@ mod tests {
         assert_eq!(context.span_id(), "1234567890123456");
 
         let headers2 = context.to_headers();
-        assert_eq!(headers2.get("x-trace-id").unwrap(), "12345678901234567890123456789012");
+        assert_eq!(
+            headers2.get("x-trace-id").unwrap(),
+            "12345678901234567890123456789012"
+        );
     }
 
     #[test]

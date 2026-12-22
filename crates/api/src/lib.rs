@@ -1,11 +1,12 @@
-
 use axum::{routing::get, Router};
 use tracing::info;
 
 use voip_common::Result;
 
 pub fn router() -> Router {
-    Router::new().route("/health", get(health)).route("/info", get(info))
+    Router::new()
+        .route("/health", get(health))
+        .route("/info", get(info))
 }
 
 async fn health() -> &'static str {
@@ -34,7 +35,12 @@ mod tests {
     async fn health_endpoint_returns_ok() {
         let app = router();
         let response = app
-            .oneshot(Request::builder().uri("/health").body(Body::empty()).unwrap())
+            .oneshot(
+                Request::builder()
+                    .uri("/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);

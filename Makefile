@@ -6,10 +6,11 @@ fmt:
 	$(CARGO) fmt
 
 lint:
-	$(CARGO) clippy --all-targets --all-features -- -D warnings
+	$(CARGO) fmt --check
+	$(CARGO) clippy --workspace --all-targets --all-features -- -D warnings
 
 test:
-	$(CARGO) test --all-targets
+	$(CARGO) test --workspace
 
 test-integration:
 	$(CARGO) test --workspace --tests
