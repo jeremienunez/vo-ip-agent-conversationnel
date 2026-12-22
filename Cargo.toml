@@ -5,6 +5,7 @@ members = [
     "crates/api",           # HTTP API service
     "crates/media",         # Media Relay
     "crates/signalling",    # SIP Signaling
+    "crates/testkit",       # Softphones for the integration tests
 ]
 resolver = "2"
 

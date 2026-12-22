@@ -20,5 +20,4 @@ voip-common = { path = "../common" }
 
 [dev-dependencies]
 reqwest = { workspace = true }
-rvoip-sip = { workspace = true }
-voip-signalling = { path = "../signalling" }
+voip-testkit = { path = "../testkit" }

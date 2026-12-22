@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use voip_common::digest::ha1;
 
-use crate::support::{Platform, DOMAIN};
+use crate::{Platform, DOMAIN};
 
 /// A phone that only registers, one datagram at a time.
 pub struct RawPhone {

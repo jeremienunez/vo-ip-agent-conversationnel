@@ -1,11 +1,7 @@
 //! Passwords cannot be tried for ever.
 
-#[path = "support/raw.rs"]
-mod raw;
-mod support;
-
-use raw::{authorization, RawPhone};
-use support::Platform;
+use voip_testkit::raw::{authorization, RawPhone};
+use voip_testkit::Platform;
 
 /// Register once with `password` and return the answer.
 async fn attempt(phone: &RawPhone, user: &str, password: &str) -> String {

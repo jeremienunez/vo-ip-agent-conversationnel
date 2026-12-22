@@ -7,6 +7,7 @@
 | `crates/signalling/tests/replay.rs` | Un enregistrement capturé ne peut pas être rejoué | – |
 | `crates/signalling/tests/sipp.rs` | Interopérabilité avec SIPp, une pile SIP indépendante | `sipp` (paquet `sip-tester`) |
 | `crates/api/tests/rest.rs` | API REST devant un vrai service de signalisation | PostgreSQL pour le dernier test |
+| `crates/testkit` | Service de signalisation et téléphones partagés par ces tests | – |
 | `crates/common/tests/` | Stockage et bus d'événements | PostgreSQL, NATS |
 
 `make test` lance ceux qui n'ont pas de prérequis. `make test-integration` les lance tous :

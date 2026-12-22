@@ -5,6 +5,7 @@
 //! refuses to check the credentials of a source that was wrong too often.
 
 use std::net::{IpAddr, Ipv6Addr};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -16,6 +17,8 @@ use rvoip_sip::{
 use tracing::warn;
 
 use voip_common::storage::validate_sip_username;
+
+use crate::accounts::Accounts;
 
 /// A whole office can share one public address: a source is given more
 /// attempts than one of its phones.
@@ -161,8 +164,18 @@ pub enum Verdict {
 
 /// Authentication of the SIP requests, with a limit on the attempts.
 pub struct LimitedAuth {
-    pub service: SipAuthService,
-    pub limiter: std::sync::Arc<AttemptLimiter>,
+    service: SipAuthService,
+    limiter: Arc<AttemptLimiter>,
+}
+
+impl LimitedAuth {
+    /// Check the credentials of `accounts` for one `realm`.
+    pub fn new(realm: &str, accounts: Arc<Accounts>, limiter: Arc<AttemptLimiter>) -> Self {
+        Self {
+            service: SipAuthService::new().with_digest_provider(realm.to_string(), accounts),
+            limiter,
+        }
+    }
 }
 
 #[async_trait]

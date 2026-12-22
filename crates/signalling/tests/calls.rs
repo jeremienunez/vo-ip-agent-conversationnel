@@ -1,11 +1,9 @@
 //! End-to-end calls between real SIP user agents, over UDP and RTP.
 
-mod support;
-
 use std::time::Duration;
 
 use rvoip_sip::{EndpointEvent, EndpointEvents};
-use support::{energy_at, exchange_tone, Platform, DOMAIN, WAIT};
+use voip_testkit::{energy_at, exchange_tone, Platform, DOMAIN, WAIT};
 
 use voip_common::proto::common::{CallId, EventType, SipUri};
 use voip_common::proto::sip as pb;
@@ -442,7 +440,7 @@ async fn stopping_the_service_hangs_up_the_calls() {
     bob_end.unwrap();
 }
 
-async fn wait_for_event(phone: &support::Phone, matches: impl Fn(&EndpointEvent) -> bool) {
+async fn wait_for_event(phone: &voip_testkit::Phone, matches: impl Fn(&EndpointEvent) -> bool) {
     let mut events = phone.endpoint.events().await.unwrap();
     wait_in(&mut events, matches).await;
 }

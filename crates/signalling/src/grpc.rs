@@ -3,9 +3,6 @@
 //! It is meant for the other services of the platform, which prove who they are
 //! with `INTERNAL_GRPC_TOKEN`. The REST API is the public entry point.
 
-// The size of `Status` is tonic's choice, and its traits impose it.
-#![allow(clippy::result_large_err)]
-
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -22,6 +19,7 @@ use voip_common::proto::sip as pb;
 use voip_common::proto::sip::sip_service_server::SipService;
 use voip_common::storage::validate_sip_username;
 use voip_common::types::{PageInfo, PageRequest};
+use voip_common::VoipError;
 use voip_media::{MediaRelay, SessionQuality};
 
 use crate::calls::{timestamp, CallDirection, CallInfo, CallState, Calls, Notice};
@@ -48,10 +46,10 @@ impl ControlApi {
         &self,
         field: &str,
         uri: Option<common_pb::SipUri>,
-    ) -> Result<SipAddress, Status> {
-        let uri = uri.ok_or_else(|| Status::invalid_argument(format!("{field} is required")))?;
+    ) -> Result<SipAddress, VoipError> {
+        let uri = uri.ok_or_else(|| VoipError::Validation(format!("{field} is required")))?;
         validate_sip_username(&uri.user)
-            .map_err(|error| Status::invalid_argument(format!("{field}: {error}")))?;
+            .map_err(|error| VoipError::Validation(format!("{field}: {error}")))?;
         if uri.domain.is_empty() {
             Ok(self.engine.address_of(&uri.user))
         } else {
@@ -59,15 +57,13 @@ impl ControlApi {
         }
     }
 
-    fn end_call(&self, id: Option<common_pb::CallId>, reason: &str) -> Result<(), Status> {
+    fn end_call(&self, id: Option<common_pb::CallId>, reason: &str) -> Result<(), VoipError> {
         let reason = if reason.is_empty() {
             "requested by the API"
         } else {
             reason
         };
-        self.engine
-            .hang_up(call_id(id)?, reason)
-            .map_err(|error| error.to_status())
+        self.engine.hang_up(call_id(id)?, reason)
     }
 }
 
@@ -306,10 +302,12 @@ impl SipService for ControlApi {
             }
             let event = Some(notice.to_event(&service));
             let payload = match notice {
-                Notice::Call(_, call) => pb::sip_event::Payload::Call(call_to_proto(call)),
-                Notice::Registration(_, binding) => {
-                    pb::sip_event::Payload::Registration(registration_to_proto(binding, &engine))
+                Notice::Call(_, call) => {
+                    pb::sip_event::Payload::Call(Box::new(call_to_proto(call)))
                 }
+                Notice::Registration(_, binding) => pb::sip_event::Payload::Registration(Box::new(
+                    registration_to_proto(binding, &engine),
+                )),
             };
             Some(Ok(pb::SipEvent {
                 event,
@@ -345,12 +343,12 @@ fn accepts(filter: &pb::EventFilter, notice: &Notice) -> bool {
                 .any(|user| users.contains(&user.as_str())))
 }
 
-fn parse_id(value: &str) -> Result<Uuid, Status> {
-    Uuid::parse_str(value).map_err(|_| Status::invalid_argument("the identifier is not a UUID"))
+fn parse_id(value: &str) -> Result<Uuid, VoipError> {
+    Uuid::parse_str(value).map_err(|_| VoipError::Validation("the identifier is not a UUID".into()))
 }
 
-fn call_id(id: Option<common_pb::CallId>) -> Result<Uuid, Status> {
-    let id = id.ok_or_else(|| Status::invalid_argument("call_id is required"))?;
+fn call_id(id: Option<common_pb::CallId>) -> Result<Uuid, VoipError> {
+    let id = id.ok_or_else(|| VoipError::Validation("call_id is required".into()))?;
     parse_id(&id.id)
 }
 

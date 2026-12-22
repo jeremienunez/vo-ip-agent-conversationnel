@@ -33,6 +33,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     tonic_build::configure()
         .build_server(true)
         .build_client(true)
+        // These payloads are large compared to the rest of the event.
+        .boxed(".voip.sip.SipEvent.payload.registration")
+        .boxed(".voip.sip.SipEvent.payload.call")
         .compile_fds(descriptors)?;
 
     Ok(())

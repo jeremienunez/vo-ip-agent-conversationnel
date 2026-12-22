@@ -1,12 +1,8 @@
 //! A REGISTER captured on the network must not let anyone else register: they
 //! would receive the calls of the subscriber.
 
-#[path = "support/raw.rs"]
-mod raw;
-mod support;
-
-use raw::{authorization, parameter, RawPhone};
-use support::Platform;
+use voip_testkit::raw::{authorization, parameter, RawPhone};
+use voip_testkit::Platform;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_captured_registration_cannot_be_replayed() {

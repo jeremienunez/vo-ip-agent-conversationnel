@@ -41,7 +41,7 @@ use voip_media::MediaRelay;
 
 use crate::accounts::Accounts;
 use crate::admin::AdminState;
-use crate::attempts::AttemptLimiter;
+use crate::attempts::{AttemptLimiter, LimitedAuth};
 use crate::calls::{Calls, Notice, Writers};
 use crate::config::SipConfig;
 use crate::engine::CallEngine;
@@ -113,8 +113,7 @@ impl SignallingService {
         let engine_slot = Arc::new(OnceLock::new());
         let frontend = SipFrontend::new(
             config.clone(),
-            Arc::clone(&accounts),
-            Arc::clone(&attempts),
+            LimitedAuth::new(&config.domain, Arc::clone(&accounts), Arc::clone(&attempts)),
             Arc::clone(&location),
             Arc::clone(&calls),
             Arc::clone(&legs),

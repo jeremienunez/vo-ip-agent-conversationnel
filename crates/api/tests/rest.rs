@@ -1,13 +1,10 @@
 //! The REST API in front of a real signalling service and real softphones.
 
-#[path = "../../signalling/tests/support/mod.rs"]
-mod support;
-
 use std::time::{Duration, Instant};
 
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{json, Value};
-use support::{Platform, DOMAIN, WAIT};
+use voip_testkit::{Platform, DOMAIN, WAIT};
 
 use voip_api::auth::{JwtKeys, Role};
 use voip_api::config::ApiConfig;

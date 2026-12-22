@@ -43,6 +43,7 @@ graph LR
 | `crates/media` | RTP relay between the two legs of a call, quality measurements |
 | `crates/signalling` | SIP service (program `voip-signalling`) |
 | `crates/api` | REST API (program `voip-api`) |
+| `crates/testkit` | Signalling service and softphones for the integration tests |
 
 PostgreSQL, NATS, Consul and the trace collector are optional: each one is used
 only when its variable is set.

@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use rvoip_sip::api::AuthScheme;
 use rvoip_sip::{
     CallHandler, CallHandlerDecision, Event, HeaderName, IncomingCall, IncomingRegister,
-    SipAuthChallenge, SipAuthDecision, SipAuthScheme, SipAuthService, SipRequestOptions,
+    SipAuthChallenge, SipAuthDecision, SipAuthScheme, SipRequestOptions,
     SipTransportSecurityContext, TypedHeader,
 };
 use tracing::{debug, info, warn};
@@ -17,8 +17,7 @@ use tracing::{debug, info, warn};
 use voip_common::proto::common::EventType;
 use voip_common::Metrics;
 
-use crate::accounts::Accounts;
-use crate::attempts::{AttemptLimiter, LimitedAuth, Verdict};
+use crate::attempts::{LimitedAuth, Verdict};
 use crate::calls::{Calls, Notice};
 use crate::config::SipConfig;
 use crate::engine::{reason_phrase, CallEngine};
@@ -52,11 +51,9 @@ enum Identity {
 }
 
 impl SipFrontend {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         config: SipConfig,
-        accounts: Arc<Accounts>,
-        attempts: Arc<AttemptLimiter>,
+        auth: LimitedAuth,
         location: Arc<LocationService>,
         calls: Arc<Calls>,
         legs: Arc<LegRouter>,
@@ -64,12 +61,8 @@ impl SipFrontend {
         metrics: &Metrics,
     ) -> Self {
         Self {
-            auth: LimitedAuth {
-                service: SipAuthService::new()
-                    .with_digest_provider(config.domain.clone(), accounts),
-                limiter: attempts,
-            },
             config,
+            auth,
             location,
             calls,
             legs,
