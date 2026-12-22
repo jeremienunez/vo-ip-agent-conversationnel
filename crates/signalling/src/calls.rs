@@ -20,7 +20,7 @@ use voip_media::SessionQuality;
 use crate::location::Binding;
 use crate::uri::SipAddress;
 
-/// Events kept for a slow subscriber before it starts losing some.
+/// Events kept for a slow gRPC subscriber before it starts losing some.
 const SUBSCRIBER_BACKLOG: usize = 1024;
 const JOURNAL_ATTEMPTS: u32 = 5;
 

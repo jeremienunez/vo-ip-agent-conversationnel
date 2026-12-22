@@ -5,7 +5,10 @@ mod support;
 use std::time::Duration;
 
 use rvoip_sip::{EndpointEvent, EndpointEvents};
-use support::{energy_at, exchange_tone, Platform, WAIT};
+use support::{energy_at, exchange_tone, Platform, DOMAIN, WAIT};
+
+use voip_common::proto::common::{CallId, EventType, SipUri};
+use voip_common::proto::sip as pb;
 
 const ALICE_TONE: f32 = 400.0;
 const BOB_TONE: f32 = 1000.0;
@@ -43,13 +46,23 @@ async fn two_registered_phones_talk_to_each_other() {
     let alice_call = alice_call.unwrap();
     assert_two_way_audio(&alice_call, &bob_call).await;
 
-    platform.wait_for_metric("voip_calls_active_total 1").await;
-    platform
-        .wait_for_metric("voip_media_sessions_active 1")
-        .await;
-    // The quality is measured every two seconds, and a phone that hangs up
-    // takes its statistics away.
-    tokio::time::sleep(Duration::from_millis(2500)).await;
+    let mut grpc = platform.grpc().await;
+    let calls = grpc
+        .list_calls(pb::ListCallsRequest::default())
+        .await
+        .unwrap()
+        .into_inner()
+        .calls;
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].state(), pb::CallState::StateAnswered);
+    assert_eq!(calls[0].from.as_ref().unwrap().user, "alice");
+    assert_eq!(calls[0].to.as_ref().unwrap().user, "bob");
+    assert_eq!(calls[0].codecs[0].name, "PCMU");
+    let quality = calls[0].qos.as_ref().unwrap();
+    assert!(
+        quality.packets_received > 0 && quality.packet_loss_percent < 5.0,
+        "{quality:?}"
+    );
 
     alice_call.hangup_and_wait(WAIT).await.unwrap();
     bob_call.wait_for_end(WAIT).await.unwrap();
@@ -235,19 +248,181 @@ async fn hold_and_resume_reach_the_other_party() {
     let mut bob = platform.registered("bob").await;
     let (alice_call, bob_call) = tokio::join!(alice.call("bob"), bob.answer());
     let alice_call = alice_call.unwrap();
+    let mut grpc = platform.grpc().await;
+    let mut state = async || {
+        let list = grpc
+            .list_calls(pb::ListCallsRequest::default())
+            .await
+            .unwrap();
+        list.into_inner().calls[0].state()
+    };
 
     let ((), result) = tokio::join!(
         wait_for_event(&bob, |e| matches!(e, EndpointEvent::RemoteHold { .. })),
         alice_call.hold()
     );
     result.unwrap();
+    assert_eq!(state().await, pb::CallState::StateHeld);
 
     let ((), result) = tokio::join!(
         wait_for_event(&bob, |e| matches!(e, EndpointEvent::RemoteResume { .. })),
         alice_call.resume()
     );
     result.unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(state().await, pb::CallState::StateAnswered);
     assert_two_way_audio(&alice_call, &bob_call).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_can_be_started_and_ended_from_the_control_interface() {
+    let platform = Platform::start().await;
+    let mut alice = platform.registered("alice").await;
+    let mut bob = platform.registered("bob").await;
+    let mut grpc = platform.grpc().await;
+    let mut all_events = grpc
+        .subscribe(pb::SubscribeRequest {
+            filters: vec![pb::EventFilter {
+                event_types: vec![EventType::CallEnded.into()],
+                user_filters: vec!["bob".into()],
+                ..Default::default()
+            }],
+        })
+        .await
+        .unwrap()
+        .into_inner();
+
+    let uri = |user: &str| {
+        Some(SipUri {
+            user: user.into(),
+            ..Default::default()
+        })
+    };
+    let mut events = grpc
+        .invite(pb::InviteRequest {
+            from: uri("alice"),
+            to: uri("bob"),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    let first = events.message().await.unwrap().unwrap();
+    let id = first.call_id.unwrap().id;
+
+    // Alice's phone rings first; bob's only once she answered.
+    let alice_call = alice.answer().await;
+    let bob_call = bob.answer().await;
+    let mut seen = Vec::new();
+    while let Some(event) = events.message().await.unwrap() {
+        seen.push(event.event.unwrap());
+    }
+    assert!(
+        matches!(seen.last(), Some(pb::invite_event::Event::Answer(_))),
+        "{seen:?}"
+    );
+    assert_two_way_audio(&alice_call, &bob_call).await;
+
+    let call_id = Some(CallId {
+        id: id.clone(),
+        ..Default::default()
+    });
+    grpc.bye(pb::ByeRequest {
+        call_id: call_id.clone(),
+        reason: "test over".into(),
+    })
+    .await
+    .unwrap();
+    alice_call.wait_for_end(WAIT).await.unwrap();
+    bob_call.wait_for_end(WAIT).await.unwrap();
+
+    let ended = all_events.message().await.unwrap().unwrap().event.unwrap();
+    assert_eq!(ended.correlation_id, id);
+    assert_eq!(ended.metadata["reason"], "test over");
+    let gone = grpc
+        .get_call(pb::GetCallRequest { call_id })
+        .await
+        .unwrap_err();
+    assert_eq!(gone.code(), tonic::Code::NotFound);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_control_interface_refuses_calls_it_cannot_place() {
+    let platform = Platform::start().await;
+    let _alice = platform.registered("alice").await;
+    let mut grpc = platform.grpc().await;
+    let mut invite = async |from: &str, to: &str, domain: &str| {
+        let uri = |user: &str, domain: &str| {
+            Some(SipUri {
+                user: user.into(),
+                domain: domain.into(),
+                ..Default::default()
+            })
+        };
+        grpc.invite(pb::InviteRequest {
+            from: uri(from, ""),
+            to: uri(to, domain),
+            ..Default::default()
+        })
+        .await
+        .expect_err("must be refused")
+        .code()
+    };
+    assert_eq!(
+        invite("alice", "bob", "").await,
+        tonic::Code::FailedPrecondition
+    );
+    assert_eq!(
+        invite("alice", "nobody", DOMAIN).await,
+        tonic::Code::NotFound
+    );
+    assert_eq!(
+        invite("alice", "bob", "elsewhere.test").await,
+        tonic::Code::NotFound
+    );
+    assert_eq!(
+        invite("alice", "bob\r\nVia: x", "").await,
+        tonic::Code::InvalidArgument
+    );
+    assert_eq!(invite("", "bob", "").await, tonic::Code::InvalidArgument);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn phones_can_unregister_or_be_unregistered() {
+    let platform = Platform::start().await;
+    let mut alice = platform.registered("alice").await;
+    let _bob = platform.registered("bob").await;
+    let mut grpc = platform.grpc().await;
+
+    let list = grpc
+        .list_registrations(pb::ListRegistrationsRequest::default())
+        .await
+        .unwrap()
+        .into_inner();
+    let users: Vec<_> = list
+        .registrations
+        .iter()
+        .map(|r| r.uri.as_ref().unwrap().user.as_str())
+        .collect();
+    assert_eq!(users, ["alice", "bob"]);
+
+    grpc.unregister(pb::UnregisterRequest {
+        registration_id: list.registrations[1].id.clone(),
+    })
+    .await
+    .unwrap();
+    assert_eq!(alice.refused("bob").await, 480);
+
+    alice.endpoint.unregister().await.unwrap();
+    platform
+        .wait_for_metric("voip_registration_total{result=\"unregistered\"} 1")
+        .await;
+    let stats = grpc
+        .get_stats(pb::GetStatsRequest {})
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(stats.registrations, 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -4884,6 +4884,7 @@ dependencies = [
  "futures-core",
  "pin-project-lite",
  "tokio",
+ "tokio-util",
 ]
 
 [[package]]
@@ -5543,6 +5544,8 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tokio-stream",
+ "tonic 0.12.3",
  "tower 0.5.3",
  "tracing",
  "uuid",

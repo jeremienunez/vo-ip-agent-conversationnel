@@ -15,6 +15,9 @@ pub mod types;
 pub mod proto {
     pub mod common {
         tonic::include_proto!("voip.common");
+
+        /// Date type used by every contract.
+        pub use prost_types::Timestamp;
     }
 
     pub mod sip {
