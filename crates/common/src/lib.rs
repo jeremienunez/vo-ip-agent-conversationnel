@@ -43,7 +43,7 @@ pub mod proto {
 pub use env::Env;
 pub use errors::{Result, VoipError};
 pub use events::{EventBus, EventHandler};
-pub use telemetry::{init_telemetry, Metrics, TraceContext};
+pub use telemetry::{init_telemetry, Metrics, TelemetryGuard, TraceContext};
 pub use types::{CallId, ServiceConfig, ServiceInfo};
 
 // Version information
@@ -53,6 +53,7 @@ pub const SERVICE_PREFIX: &str = "voip";
 /// What a running service shares with the rest of the platform.
 pub struct ServiceContext {
     pub info: ServiceInfo,
+    pub metrics: Metrics,
     /// Present when `NATS_URL` is set.
     pub events: Option<EventBus>,
 }
@@ -76,7 +77,11 @@ pub async fn init_service(config: &ServiceConfig) -> Result<ServiceContext> {
         nats = events.is_some(),
         "service initialised"
     );
-    Ok(ServiceContext { info, events })
+    Ok(ServiceContext {
+        info,
+        metrics: Metrics::new(),
+        events,
+    })
 }
 
 #[cfg(test)]

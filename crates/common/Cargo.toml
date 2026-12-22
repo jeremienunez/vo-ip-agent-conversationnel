@@ -41,6 +41,7 @@ uuid = { workspace = true }
 chrono = { workspace = true }
 once_cell = { workspace = true }
 futures-util = "0.3"
+percent-encoding = "2.3"
 
 # Message Queue (for EventBus)
 async-nats = { workspace = true }
