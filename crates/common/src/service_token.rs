@@ -96,9 +96,11 @@ mod tests {
 
     fn exchange(sent: Option<&str>, required: Option<&str>) -> std::result::Result<(), Code> {
         let token = |secret: &str| ServiceToken::new(secret).unwrap();
-        SendToken(sent.map(token))
+        let request = SendToken(sent.map(token))
             .call(Request::new(()))
-            .and_then(|request| RequireToken(required.map(token)).call(request))
+            .map_err(|status| status.code())?;
+        RequireToken(required.map(token))
+            .call(request)
             .map(drop)
             .map_err(|status| status.code())
     }
