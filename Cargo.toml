@@ -11,7 +11,7 @@ resolver = "2"
 [workspace.package]
 edition = "2021"
 license = "MIT"
-rust-version = "1.94"
+rust-version = "1.95"
 authors = ["VoIP Team"]
 repository = "https://github.com/voip/server"
 keywords = ["voip", "sip", "rtp", "webrtc", "telephony"]
@@ -32,6 +32,7 @@ hyper = { version = "1.7", features = ["full"] }
 tonic = { version = "0.12", features = ["tls", "gzip", "zstd"] }
 prost = "0.13"
 tonic-build = "0.12"
+protox = "0.8"      # Pure Rust protobuf compiler: no system `protoc` needed
 tonic-health = "0.12"
 tonic-reflection = "0.12"
 
@@ -40,7 +41,7 @@ async-nats = "0.47"
 nats = "0.25"
 
 # Database
-sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "chrono", "migrate"] }
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "chrono", "macros", "migrate"] }
 sea-orm = { version = "2.0", features = ["sqlx-postgres", "runtime-tokio-rustls"] }
 redis = { version = "0.27", features = ["tokio-comp", "connection-manager", "streams"] }
 
@@ -65,9 +66,9 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json", "time"] }
 tracing-opentelemetry = "0.33"
 opentelemetry = { version = "0.32", features = ["trace", "metrics"] }
-opentelemetry-otlp = { version = "0.32", features = ["tonic", "metrics", "trace"] }
+opentelemetry-otlp = { version = "0.32", default-features = false, features = ["grpc-tonic", "trace"] }
 opentelemetry_sdk = { version = "0.32.1", features = ["rt-tokio"] }
-prometheus = "0.14"
+prometheus = { version = "0.14", features = ["process"] }
 metrics = "0.24"
 metrics-exporter-prometheus = "0.16"
 
@@ -80,6 +81,7 @@ color-eyre = "0.6"
 jsonwebtoken = "9.3"
 argon2 = "0.5"
 ring = "0.17"
+md-5 = "0.10"
 rustls = "0.23"
 rustls-pemfile = "2.2"
 
@@ -107,10 +109,8 @@ test-case = "3.3"
 rstest = "0.24"
 tempfile = "3.14"
 
-# SIP/RTP specific (to be added)
-# rvoip = "0.1"  # When available
-# webrtc = "0.12"
-# gstreamer = "0.24"
+# SIP/RTP stack (ADR-001)
+rvoip-sip = "0.5.11"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

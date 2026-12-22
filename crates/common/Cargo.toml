@@ -41,6 +41,7 @@ uuid = { workspace = true }
 chrono = { workspace = true }
 once_cell = { workspace = true }
 futures-util = "0.3"
+percent-encoding = "2.3"
 
 # Message Queue (for EventBus)
 async-nats = { workspace = true }
@@ -52,9 +53,17 @@ redis = { workspace = true }
 # System
 hostname = "0.4"
 
+# HTTP client (Consul registration)
+reqwest = { workspace = true }
+
+# Digest secrets
+md-5 = { workspace = true }
+
 [build-dependencies]
 tonic-build = { workspace = true }
+protox = { workspace = true }
+prost = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util", "macros"] }
-proptest = { workspace = true }
+axum = { workspace = true }

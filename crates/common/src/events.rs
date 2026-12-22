@@ -1,9 +1,10 @@
 //! Event bus implementation using NATS
 
-use async_nats::{Client, Message, Subscriber};
+use async_nats::{Client, ConnectOptions, Message, ServerAddr, Subscriber};
 use async_trait::async_trait;
 use bytes::Bytes;
 use futures_util::StreamExt;
+use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tracing::{debug, error, info};
@@ -19,13 +20,28 @@ pub struct EventBus {
 }
 
 impl EventBus {
-    /// Connect to NATS server
+    /// Connect to a NATS server. `url` can carry credentials
+    /// (`nats://user:password@host:4222`).
     pub async fn connect(url: &str) -> Result<Self> {
-        let client = async_nats::connect(url)
+        let server: ServerAddr = url
+            .parse()
+            .map_err(|_| VoipError::Config("NATS_URL is not a valid address".into()))?;
+        // The client does not use the credentials of the URL by itself.
+        let decode = |text: &str| percent_decode_str(text).decode_utf8_lossy().into_owned();
+        let options = match (server.username(), server.password()) {
+            (Some(user), Some(password)) => {
+                ConnectOptions::with_user_and_password(decode(user), decode(password))
+            }
+            (Some(token), None) => ConnectOptions::with_token(decode(token)),
+            _ => ConnectOptions::new(),
+        };
+        let client = options
+            .connect(server)
             .await
             .map_err(|e| VoipError::Nats(Box::new(e)))?;
 
-        info!("Connected to NATS at {}", url);
+        // The URL may embed credentials, so only the server name is logged.
+        info!(server = %client.server_info().server_name, "Connected to NATS");
 
         Ok(Self {
             client,
@@ -85,7 +101,8 @@ impl EventBus {
 
     /// Subscribe to events
     pub async fn subscribe(&self, subject: &str) -> Result<Subscriber> {
-        let subscriber = self.client
+        let subscriber = self
+            .client
             .subscribe(subject.to_string())
             .await
             .map_err(|e| VoipError::Nats(Box::new(e)))?;
@@ -101,7 +118,8 @@ impl EventBus {
 
     /// Subscribe to a queue group (load balancing)
     pub async fn queue_subscribe(&self, subject: &str, queue: &str) -> Result<Subscriber> {
-        let subscriber = self.client
+        let subscriber = self
+            .client
             .queue_subscribe(subject.to_string(), queue.to_string())
             .await
             .map_err(|e| VoipError::Nats(Box::new(e)))?;
@@ -125,7 +143,8 @@ impl EventBus {
         let payload = bincode::serialize(request)
             .map_err(|e| VoipError::Internal(format!("Failed to serialize request: {}", e)))?;
 
-        let response = self.client
+        let response = self
+            .client
             .request(subject.to_string(), Bytes::from(payload))
             .await
             .map_err(|e| VoipError::Nats(Box::new(e)))?;
@@ -137,6 +156,12 @@ impl EventBus {
     /// Create a responder for request-reply
     pub async fn responder(&self, subject: &str) -> Result<Subscriber> {
         self.subscribe(subject).await
+    }
+
+    /// Whether the connection is currently up. It is re-established in the
+    /// background after a loss.
+    pub fn is_connected(&self) -> bool {
+        self.client.connection_state() == async_nats::connection::State::Connected
     }
 
     /// Health check
@@ -157,6 +182,7 @@ pub trait EventHandler: Send + Sync {
 }
 
 /// Event processor that runs handlers
+#[derive(Default)]
 pub struct EventProcessor {
     handlers: Vec<Arc<dyn EventHandler>>,
 }
@@ -240,12 +266,16 @@ pub struct ServiceMetrics {
 pub mod subjects {
     /// Call events
     pub const CALL_STARTED: &str = "voip.call.started";
+    pub const CALL_ANSWERED: &str = "voip.call.answered";
+    pub const CALL_HELD: &str = "voip.call.held";
+    pub const CALL_RESUMED: &str = "voip.call.resumed";
     pub const CALL_ENDED: &str = "voip.call.ended";
     pub const CALL_FAILED: &str = "voip.call.failed";
 
     /// Registration events
     pub const REGISTRATION_SUCCESS: &str = "voip.registration.success";
     pub const REGISTRATION_FAILED: &str = "voip.registration.failed";
+    pub const REGISTRATION_EXPIRED: &str = "voip.registration.expired";
 
     /// Service events
     pub const SERVICE_HEALTH: &str = "voip.service.health";

@@ -47,7 +47,7 @@ pub enum VoipError {
 
     /// gRPC error
     #[error("gRPC error: {0}")]
-    Grpc(#[from] tonic::Status),
+    Grpc(Box<tonic::Status>),
 
     /// Message queue error
     #[error("NATS error: {0}")]
@@ -90,13 +90,17 @@ pub enum VoipError {
     Other(#[from] anyhow::Error),
 }
 
+impl From<tonic::Status> for VoipError {
+    fn from(status: tonic::Status) -> Self {
+        Self::Grpc(Box::new(status))
+    }
+}
+
 impl VoipError {
     /// Convert to gRPC status
     pub fn to_status(&self) -> tonic::Status {
         match self {
-            Self::Config(msg) | Self::Validation(msg) => {
-                tonic::Status::invalid_argument(msg)
-            }
+            Self::Config(msg) | Self::Validation(msg) => tonic::Status::invalid_argument(msg),
             Self::Auth(msg) => tonic::Status::unauthenticated(msg),
             Self::Unauthorized(msg) => tonic::Status::permission_denied(msg),
             Self::NotFound(msg) => tonic::Status::not_found(msg),
@@ -104,7 +108,13 @@ impl VoipError {
             Self::RateLimit(msg) => tonic::Status::resource_exhausted(msg),
             Self::Timeout(msg) => tonic::Status::deadline_exceeded(msg),
             Self::Unavailable(msg) => tonic::Status::unavailable(msg),
-            Self::Grpc(status) => status.clone(),
+            Self::Grpc(status) => tonic::Status::clone(status),
+            Self::Sip { code: 404, reason } => tonic::Status::not_found(reason),
+            Self::Sip { code: 403, reason } => tonic::Status::permission_denied(reason),
+            Self::Sip {
+                code: 480 | 486,
+                reason,
+            } => tonic::Status::failed_precondition(reason),
             _ => tonic::Status::internal(self.to_string()),
         }
     }
@@ -120,7 +130,13 @@ impl VoipError {
             Self::RateLimit(_) => 429,                    // Too Many Requests
             Self::Timeout(_) => 408,                      // Request Timeout
             Self::Unavailable(_) => 503,                  // Service Unavailable
-            Self::Sip { code, .. } => *code,
+            // SIP statuses are not HTTP statuses, even when they look alike.
+            Self::Sip { code: 404, .. } => 404,
+            Self::Sip { code: 403, .. } => 403,
+            Self::Sip {
+                code: 480 | 486, ..
+            } => 409,
+            Self::Sip { .. } => 502,
             _ => 500, // Internal Server Error
         }
     }
@@ -182,7 +198,10 @@ mod tests {
 
     #[test]
     fn test_error_codes() {
-        assert_eq!(VoipError::Config("test".into()).error_code(), "CONFIG_ERROR");
+        assert_eq!(
+            VoipError::Config("test".into()).error_code(),
+            "CONFIG_ERROR"
+        );
         assert_eq!(VoipError::Auth("test".into()).error_code(), "AUTH_FAILED");
         assert_eq!(VoipError::NotFound("test".into()).error_code(), "NOT_FOUND");
     }
@@ -193,5 +212,17 @@ mod tests {
         assert_eq!(VoipError::Auth("test".into()).to_http_status(), 401);
         assert_eq!(VoipError::NotFound("test".into()).to_http_status(), 404);
         assert_eq!(VoipError::RateLimit("test".into()).to_http_status(), 429);
+    }
+
+    #[test]
+    fn sip_statuses_are_translated() {
+        let sip = |code| VoipError::Sip {
+            code,
+            reason: "x".into(),
+        };
+        assert_eq!(sip(480).to_http_status(), 409);
+        assert_eq!(sip(603).to_http_status(), 502);
+        assert_eq!(sip(404).to_status().code(), tonic::Code::NotFound);
+        assert_eq!(sip(480).to_status().code(), tonic::Code::FailedPrecondition);
     }
 }

@@ -5,8 +5,12 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use uuid::Uuid;
 
-/// Service configuration
-#[derive(Debug, Clone, Deserialize, Serialize)]
+use crate::env::Env;
+
+/// Settings shared by every service.
+///
+/// `Debug` is not derived because the URLs can embed credentials.
+#[derive(Clone, Deserialize, Serialize)]
 pub struct ServiceConfig {
     /// Service name
     pub name: String,
@@ -17,8 +21,8 @@ pub struct ServiceConfig {
     /// HTTP/gRPC bind address
     pub bind_addr: String,
 
-    /// NATS URL
-    pub nats_url: String,
+    /// NATS URL. Events are not published when it is unset.
+    pub nats_url: Option<String>,
 
     /// Redis URL
     pub redis_url: Option<String>,
@@ -49,13 +53,38 @@ impl Default for ServiceConfig {
             name: "unnamed-service".to_string(),
             version: "0.1.0".to_string(),
             bind_addr: "0.0.0.0:50051".to_string(),
-            nats_url: "nats://localhost:4222".to_string(),
+            nats_url: None,
             redis_url: None,
             postgres_url: None,
             consul_addr: None,
             otlp_endpoint: None,
             log_level: "info".to_string(),
             environment: "dev".to_string(),
+            extra: serde_json::Value::Null,
+        }
+    }
+}
+
+impl ServiceConfig {
+    /// Read the settings from environment variables.
+    ///
+    /// `NATS_URL`, `REDIS_URL`, `DATABASE_URL`, `CONSUL_ADDR` and
+    /// `OTLP_ENDPOINT` are optional: the matching feature is off when unset.
+    pub fn from_env(env: &Env, default_name: &str) -> Self {
+        let defaults = Self::default();
+        Self {
+            name: env
+                .get("SERVICE_NAME")
+                .unwrap_or_else(|| default_name.to_string()),
+            version: crate::VERSION.to_string(),
+            bind_addr: defaults.bind_addr,
+            nats_url: env.get("NATS_URL"),
+            redis_url: env.get("REDIS_URL"),
+            postgres_url: env.get("DATABASE_URL"),
+            consul_addr: env.get("CONSUL_ADDR"),
+            otlp_endpoint: env.get("OTLP_ENDPOINT"),
+            log_level: env.get("LOG_LEVEL").unwrap_or(defaults.log_level),
+            environment: env.get("ENVIRONMENT").unwrap_or(defaults.environment),
             extra: serde_json::Value::Null,
         }
     }
@@ -221,7 +250,7 @@ impl Default for PageRequest {
 impl PageRequest {
     /// Calculate offset for database queries
     pub fn offset(&self) -> u32 {
-        (self.page.saturating_sub(1)) * self.page_size
+        self.page.saturating_sub(1).saturating_mul(self.page_size)
     }
 
     /// Calculate limit for database queries
@@ -244,7 +273,10 @@ pub struct PageInfo {
 impl PageInfo {
     /// Create page info from request and total count
     pub fn new(request: &PageRequest, total_items: u64) -> Self {
-        let total_pages = ((total_items as f64) / (request.page_size as f64)).ceil() as u32;
+        let total_pages = total_items
+            .div_ceil(u64::from(request.page_size.max(1)))
+            .try_into()
+            .unwrap_or(u32::MAX);
 
         Self {
             page: request.page,
@@ -331,6 +363,32 @@ mod tests {
         assert_eq!(info.total_pages, 3);
         assert!(info.has_next);
         assert!(info.has_previous);
+    }
+
+    #[test]
+    fn page_arithmetic_does_not_overflow_or_divide_by_zero() {
+        let page = PageRequest {
+            page: u32::MAX,
+            page_size: u32::MAX,
+            ..Default::default()
+        };
+        assert_eq!(page.offset(), u32::MAX);
+
+        let empty = PageRequest {
+            page_size: 0,
+            ..Default::default()
+        };
+        assert_eq!(PageInfo::new(&empty, 3).total_pages, 3);
+    }
+
+    #[test]
+    fn optional_backends_are_off_by_default() {
+        let config = ServiceConfig::from_env(&Env::from_pairs([("LOG_LEVEL", "debug")]), "api");
+        assert_eq!(config.name, "api");
+        assert_eq!(config.log_level, "debug");
+        assert!(config.nats_url.is_none());
+        assert!(config.postgres_url.is_none());
+        assert!(config.consul_addr.is_none());
     }
 
     #[test]
