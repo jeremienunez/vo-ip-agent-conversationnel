@@ -4,7 +4,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use voip_common::storage::validate_sip_username;
-use voip_common::{Env, Result, VoipError};
+use voip_common::{Env, Result, ServiceToken, VoipError};
 
 /// SIP, RTP and administration settings. `Debug` is not derived: the static
 /// accounts carry passwords.
@@ -29,10 +29,17 @@ pub struct SipConfig {
     pub media_idle_timeout: Duration,
     /// Longest registration granted to a phone.
     pub max_expires: u32,
+    /// Wrong passwords a phone may send before it has to wait. Zero disables
+    /// the limit.
+    pub auth_max_failures: u32,
+    /// How long a phone waits after too many wrong passwords.
+    pub auth_block: Duration,
     /// Accounts declared in the configuration, `(username, password)`.
     pub accounts: Vec<(String, String)>,
-    /// gRPC control interface. It is not authenticated.
+    /// gRPC control interface.
     pub grpc_addr: SocketAddr,
+    /// Secret the other services send to use the control interface.
+    pub grpc_token: Option<ServiceToken>,
     /// `/health` and `/metrics`.
     pub admin_addr: SocketAddr,
 }
@@ -79,8 +86,11 @@ impl SipConfig {
             max_call_duration: seconds(env, "SIP_MAX_CALL_SECS", 4 * 3600)?,
             media_idle_timeout: seconds(env, "SIP_MEDIA_IDLE_TIMEOUT_SECS", 60)?,
             max_expires: env.parse_or("SIP_MAX_EXPIRES_SECS", 3600)?,
+            auth_max_failures: env.parse_or("SIP_AUTH_MAX_FAILURES", 10)?,
+            auth_block: seconds(env, "SIP_AUTH_BLOCK_SECS", 300)?,
             accounts,
             grpc_addr: env.parse_or("GRPC_BIND_ADDR", SocketAddr::from(([127, 0, 0, 1], 50051)))?,
+            grpc_token: ServiceToken::from_env(env)?,
             admin_addr: env
                 .parse_or("ADMIN_BIND_ADDR", SocketAddr::from(([127, 0, 0, 1], 8081)))?,
         };
@@ -89,6 +99,13 @@ impl SipConfig {
     }
 
     fn validate(&self) -> Result<()> {
+        if !self.grpc_addr.ip().is_loopback() && self.grpc_token.is_none() {
+            return Err(VoipError::Config(
+                "INTERNAL_GRPC_TOKEN is required when GRPC_BIND_ADDR is reachable from other \
+                 machines: this interface places and ends calls"
+                    .into(),
+            ));
+        }
         // Two legs per call, each with an RTP and an RTCP port.
         if self.rtp_port_max < self.rtp_port_min.saturating_add(3) {
             return Err(VoipError::Config(
@@ -175,6 +192,15 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(config.advertised_addr.to_string(), "192.0.2.10:5070");
+    }
+
+    #[test]
+    fn a_reachable_control_interface_needs_a_token() {
+        let open = ("GRPC_BIND_ADDR", "0.0.0.0:50051");
+        assert!(error(&[open]).contains("INTERNAL_GRPC_TOKEN"));
+
+        let token = ("INTERNAL_GRPC_TOKEN", "0123456789abcdef0123456789abcdef");
+        assert!(config(&[open, token]).unwrap().grpc_token.is_some());
     }
 
     #[test]

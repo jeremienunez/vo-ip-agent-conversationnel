@@ -11,9 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SIP registrar with Digest authentication and calls between subscribers, built
   on `rvoip-sip` (ADR-001): ringing on several phones, busy, no answer, cancel,
   hold and resume
+- Limit on the SIP password attempts, per account and per source address
 - RTP relay between the phones, with G.711 µ-law/A-law transcoding and quality
   measurements (packet loss, jitter, estimated MOS)
-- gRPC control interface of the signalling service
+- gRPC control interface of the signalling service, protected by a secret shared
+  between the services (`INTERNAL_GRPC_TOKEN`)
 - REST API: calls, statistics, journal, registrations, users and devices, with
   JWT authentication and an OpenAPI description
 - PostgreSQL storage with migrations: users, devices, call journal

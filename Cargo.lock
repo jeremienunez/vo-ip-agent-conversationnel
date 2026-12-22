@@ -5555,7 +5555,6 @@ dependencies = [
  "axum",
  "chrono",
  "dashmap",
- "md-5 0.10.6",
  "parking_lot 0.12.5",
  "prometheus",
  "prost-types 0.13.5",
@@ -5577,9 +5576,11 @@ dependencies = [
 name = "voip-testkit"
 version = "0.1.0"
 dependencies = [
+ "md-5 0.10.6",
  "rvoip-sip",
  "tokio",
  "tonic 0.12.3",
+ "uuid",
  "voip-common",
  "voip-signalling",
 ]

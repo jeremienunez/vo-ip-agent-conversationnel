@@ -8,8 +8,10 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+md-5 = { workspace = true }
 rvoip-sip = { workspace = true }
 tokio = { workspace = true }
 tonic = { workspace = true }
+uuid = { workspace = true }
 voip-common = { path = "../common" }
 voip-signalling = { path = "../signalling" }

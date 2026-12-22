@@ -11,10 +11,12 @@ mod routes;
 
 use std::time::Duration;
 
+use tonic::service::interceptor::InterceptedService;
 use tonic::transport::{Channel, Endpoint};
 use tracing::info;
 
 use voip_common::proto::sip::sip_service_client::SipServiceClient;
+use voip_common::service_token::SendToken;
 use voip_common::{Metrics, Result, Storage, VoipError};
 
 use crate::auth::JwtKeys;
@@ -28,7 +30,7 @@ const SIGNALLING_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Clone)]
 pub struct AppState {
     pub(crate) jwt: JwtKeys,
-    pub(crate) signalling: SipServiceClient<Channel>,
+    pub(crate) signalling: SipServiceClient<InterceptedService<Channel, SendToken>>,
     pub(crate) storage: Option<Storage>,
     pub(crate) sip_domain: String,
     pub(crate) metrics: Metrics,
@@ -47,7 +49,10 @@ impl AppState {
             .connect_lazy();
         Ok(Self {
             jwt: config.jwt.clone(),
-            signalling: SipServiceClient::new(channel),
+            signalling: SipServiceClient::with_interceptor(
+                channel,
+                SendToken(config.signalling_token.clone()),
+            ),
             storage,
             sip_domain: config.sip_domain.clone(),
             metrics: metrics.clone(),

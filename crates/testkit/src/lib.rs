@@ -1,6 +1,8 @@
 //! A complete signalling service and softphones, on the loopback interface.
 //! Shared by the integration tests of the signalling service and of the API.
 
+pub mod raw;
+
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};

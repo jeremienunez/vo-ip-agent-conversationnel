@@ -11,6 +11,7 @@
 
 pub mod accounts;
 pub mod admin;
+pub mod attempts;
 pub mod calls;
 pub mod config;
 pub mod engine;
@@ -34,11 +35,13 @@ use tracing::{error, info, warn};
 
 use voip_common::proto::common::EventType;
 use voip_common::proto::sip::sip_service_server::SipServiceServer;
+use voip_common::service_token::RequireToken;
 use voip_common::{Result, ServiceContext, VoipError};
 use voip_media::MediaRelay;
 
 use crate::accounts::Accounts;
 use crate::admin::AdminState;
+use crate::attempts::{AttemptLimiter, LimitedAuth};
 use crate::calls::{Calls, Notice, Writers};
 use crate::config::SipConfig;
 use crate::engine::CallEngine;
@@ -102,11 +105,15 @@ impl SignallingService {
             context.storage.clone(),
         ));
         let legs = Arc::new(LegRouter::default());
+        let attempts = Arc::new(AttemptLimiter::new(
+            config.auth_max_failures,
+            config.auth_block,
+        ));
 
         let engine_slot = Arc::new(OnceLock::new());
         let frontend = SipFrontend::new(
             config.clone(),
-            Arc::clone(&accounts),
+            LimitedAuth::new(&config.domain, Arc::clone(&accounts), Arc::clone(&attempts)),
             Arc::clone(&location),
             Arc::clone(&calls),
             Arc::clone(&legs),
@@ -144,7 +151,10 @@ impl SignallingService {
             started_at: context.info.started_at,
         };
         let grpc = tonic::transport::Server::builder()
-            .add_service(SipServiceServer::new(control))
+            .add_service(SipServiceServer::with_interceptor(
+                control,
+                RequireToken(config.grpc_token.clone()),
+            ))
             .serve_with_incoming_shutdown(
                 TcpListenerStream::new(grpc_listener),
                 stopped(stop_rx.clone()),
@@ -162,7 +172,14 @@ impl SignallingService {
         let supervised = Arc::clone(&relay);
         let registrations =
             metrics.register_gauge("voip_registrations_active", "Phones currently registered");
-        let housekeeping = housekeeping(location, legs, Arc::clone(&calls), registrations, stop_rx);
+        let housekeeping = housekeeping(
+            location,
+            legs,
+            attempts,
+            Arc::clone(&calls),
+            registrations,
+            stop_rx,
+        );
         let tasks = vec![
             tokio::spawn(async move {
                 if let Err(error) = grpc.await {
@@ -275,6 +292,7 @@ fn stack_config(config: &SipConfig) -> Config {
 async fn housekeeping(
     location: Arc<LocationService>,
     legs: Arc<LegRouter>,
+    attempts: Arc<AttemptLimiter>,
     calls: Arc<Calls>,
     registrations: prometheus::Gauge,
     stop: watch::Receiver<bool>,
@@ -292,6 +310,7 @@ async fn housekeeping(
                 }
                 registrations.set(location.all().len() as f64);
                 legs.purge();
+                attempts.purge();
             }
             () = &mut stop => break,
         }
