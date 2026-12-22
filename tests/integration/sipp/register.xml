@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Register a phone, with Digest authentication. -->
+<scenario name="register">
+  <send retrans="500"><![CDATA[
+REGISTER sip:[field2] SIP/2.0
+Via: SIP/2.0/[transport] [local_ip]:[local_port];branch=[branch]
+Max-Forwards: 70
+From: <sip:[field0]@[field2]>;tag=[pid]r[call_number]
+To: <sip:[field0]@[field2]>
+Call-ID: [call_id]
+CSeq: 1 REGISTER
+Contact: <sip:[field0]@[local_ip]:[local_port]>
+Expires: 300
+Content-Length: 0
+
+  ]]></send>
+  <recv response="401" auth="true"/>
+  <send retrans="500"><![CDATA[
+REGISTER sip:[field2] SIP/2.0
+Via: SIP/2.0/[transport] [local_ip]:[local_port];branch=[branch]
+Max-Forwards: 70
+From: <sip:[field0]@[field2]>;tag=[pid]r[call_number]
+To: <sip:[field0]@[field2]>
+Call-ID: [call_id]
+CSeq: 2 REGISTER
+Contact: <sip:[field0]@[local_ip]:[local_port]>
+Expires: 300
+[field1]
+Content-Length: 0
+
+  ]]></send>
+  <recv response="200">
+    <action>
+      <!-- The server must confirm the contact it stored. -->
+      <ereg regexp="sip:[^&gt;]*" search_in="hdr" header="Contact:" check_it="true" assign_to="1"/>
+      <log message="registered [$1]"/>
+    </action>
+  </recv>
+</scenario>

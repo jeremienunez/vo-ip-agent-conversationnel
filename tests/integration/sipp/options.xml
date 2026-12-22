@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Keep-alive: the server must answer to OPTIONS. -->
+<scenario name="options">
+  <send retrans="500"><![CDATA[
+OPTIONS sip:[field0]@[field2] SIP/2.0
+Via: SIP/2.0/[transport] [local_ip]:[local_port];branch=[branch]
+Max-Forwards: 70
+From: <sip:[field0]@[field2]>;tag=[pid]o[call_number]
+To: <sip:[field0]@[field2]>
+Call-ID: [call_id]
+CSeq: 1 OPTIONS
+Contact: <sip:[field0]@[local_ip]:[local_port]>
+Content-Length: 0
+
+  ]]></send>
+  <recv response="200"/>
+</scenario>

@@ -1,13 +1,28 @@
 [package]
 name = "voip-signalling"
 version = "0.1.0"
-edition = "2021"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
 
 [dependencies]
+async-trait = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+dashmap = { workspace = true }
+parking_lot = { workspace = true }
+prometheus = { workspace = true }
+prost-types = "0.13"
+rvoip-sip = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 tokio = { workspace = true }
+tokio-stream = { workspace = true, features = ["sync", "net"] }
+tonic = { workspace = true }
 tracing = { workspace = true }
+uuid = { workspace = true }
 voip-common = { path = "../common" }
+voip-media = { path = "../media" }
 
 [dev-dependencies]
-voip-common = { path = "../common" }
+tower = { workspace = true }
