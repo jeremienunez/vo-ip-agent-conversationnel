@@ -1857,21 +1857,6 @@ dependencies = [
 
 [[package]]
 name = "jsonwebtoken"
-version = "9.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a87cc7a48537badeae96744432de36f4be2b4a34a05a5ef32e9dd8a1c169dde"
-dependencies = [
- "base64 0.22.1",
- "js-sys",
- "pem 3.0.6",
- "ring",
- "serde",
- "serde_json",
- "simple_asn1",
-]
-
-[[package]]
-name = "jsonwebtoken"
 version = "12.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f347a975eb5fa8f5c4eadce6c1152c11c326cf32cf839fb64ff12d5cb8f4ce8b"
@@ -1880,7 +1865,7 @@ dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
  "js-sys",
- "pem 4.0.1",
+ "pem",
  "serde",
  "serde_json",
  "signature",
@@ -2541,16 +2526,6 @@ checksum = "df94ce210e5bc13cb6651479fa48d14f601d9858cfe0467f43ae157023b938d3"
 
 [[package]]
 name = "pem"
-version = "3.0.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d30c53c26bc5b31a98cd02d20f25a7c8567146caf63ed593a9d87b2775291be"
-dependencies = [
- "base64 0.22.1",
- "serde_core",
-]
-
-[[package]]
-name = "pem"
 version = "4.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2562f7914a879222f3cd7641f89ed8f7f0d9784cd17252fb6ca092e7eab03560"
@@ -3106,7 +3081,7 @@ version = "0.14.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "583c44c2a24fa99b42f798a62fb22a13ec819d1d381d58a424453ebfda8e724e"
 dependencies = [
- "pem 4.0.1",
+ "pem",
  "ring",
  "rustls-pki-types",
  "time",
@@ -3511,7 +3486,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "hex",
- "jsonwebtoken 12.0.0",
+ "jsonwebtoken",
  "md5",
  "moka",
  "rand 0.10.5",
@@ -3871,7 +3846,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "dashmap",
- "jsonwebtoken 12.0.0",
+ "jsonwebtoken",
  "mime",
  "serde",
  "serde_json",
@@ -5296,7 +5271,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "jsonwebtoken 9.3.1",
+ "jsonwebtoken",
  "prometheus",
  "reqwest 0.12.28",
  "serde",

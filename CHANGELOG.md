@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Buffers and do not change
 - The NATS client is built without NKey authentication, which the services do
   not use: it brought `curve25519-dalek` 4 (RUSTSEC-2026-0620)
+- `jsonwebtoken` 9 → 12: fixes GHSA-h395-gr6q-cpjc
 
 ### Fixed
 - `docker-compose.yml` was not valid YAML and mounted files that did not exist
