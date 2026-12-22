@@ -1,5 +1,10 @@
 //! Signalling service entry points and SIP session orchestrator stubs.
 
+pub mod accounts;
+pub mod config;
+pub mod location;
+pub mod uri;
+
 use std::{sync::Arc, time::Duration};
 
 use tokio::{sync::broadcast, task::JoinHandle, time};
