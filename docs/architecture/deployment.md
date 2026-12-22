@@ -51,6 +51,8 @@ Les services lisent uniquement des variables d'environnement. Une variable vide 
 | `SIP_MAX_CALL_SECS` | `14400` | Durée maximale d'un appel |
 | `SIP_MEDIA_IDLE_TIMEOUT_SECS` | `60` | Coupe un appel sans RTP ; `0` désactive |
 | `SIP_MAX_EXPIRES_SECS` | `3600` | Durée maximale d'un enregistrement |
+| `SIP_AUTH_MAX_FAILURES` | `10` | Mots de passe faux acceptés d'un même téléphone avant de le faire attendre, dix fois plus pour une adresse IP entière ; `0` désactive |
+| `SIP_AUTH_BLOCK_SECS` | `300` | Durée de cette attente |
 | `GRPC_BIND_ADDR` | `127.0.0.1:50051` | Interface de contrôle, **sans authentification** : ne l'exposer qu'à l'API |
 | `ADMIN_BIND_ADDR` | `127.0.0.1:8081` | `/health` et `/metrics` |
 | `NATS_URL` | – | Bus d'événements, identifiants compris |

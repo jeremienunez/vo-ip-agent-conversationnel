@@ -29,6 +29,11 @@ pub struct SipConfig {
     pub media_idle_timeout: Duration,
     /// Longest registration granted to a phone.
     pub max_expires: u32,
+    /// Wrong passwords a phone may send before it has to wait. Zero disables
+    /// the limit.
+    pub auth_max_failures: u32,
+    /// How long a phone waits after too many wrong passwords.
+    pub auth_block: Duration,
     /// Accounts declared in the configuration, `(username, password)`.
     pub accounts: Vec<(String, String)>,
     /// gRPC control interface. It is not authenticated.
@@ -79,6 +84,8 @@ impl SipConfig {
             max_call_duration: seconds(env, "SIP_MAX_CALL_SECS", 4 * 3600)?,
             media_idle_timeout: seconds(env, "SIP_MEDIA_IDLE_TIMEOUT_SECS", 60)?,
             max_expires: env.parse_or("SIP_MAX_EXPIRES_SECS", 3600)?,
+            auth_max_failures: env.parse_or("SIP_AUTH_MAX_FAILURES", 10)?,
+            auth_block: seconds(env, "SIP_AUTH_BLOCK_SECS", 300)?,
             accounts,
             grpc_addr: env.parse_or("GRPC_BIND_ADDR", SocketAddr::from(([127, 0, 0, 1], 50051)))?,
             admin_addr: env

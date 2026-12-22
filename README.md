@@ -135,6 +135,7 @@ The most useful ones:
 | `SIP_ADVERTISED_IP` | IP of `SIP_BIND_ADDR` | Address the phones can reach |
 | `SIP_DOMAIN` | the advertised IP | Domain of the subscribers |
 | `SIP_ACCOUNTS` | – | Test accounts, `user:password,…` |
+| `SIP_AUTH_MAX_FAILURES` | `10` | Wrong passwords before a phone has to wait |
 | `API_BIND_ADDR` | `127.0.0.1:3000` | Address of the REST API |
 | `JWT_SECRET` | required by the API | Signs the access tokens |
 | `DATABASE_URL` | – | PostgreSQL: accounts, users, call journal |
@@ -156,8 +157,9 @@ servers of `docker compose` can be used. See [`tests/README.md`](tests/README.md
 
 - **No encryption**: SIP over TLS and SRTP are not available. Keep the service
   on a trusted network or behind a VPN.
-- **No protection against password guessing** on SIP accounts: filter the
-  access to port 5060.
+- Password guessing is slowed down per account and per source address, not
+  stopped: someone with many addresses can still try. Filter the access to
+  port 5060 where you can.
 - Calls only connect subscribers of the same server: no operator trunk, no call
   transfer, queue, recording or voicemail.
 - G.711 only. No WebRTC.

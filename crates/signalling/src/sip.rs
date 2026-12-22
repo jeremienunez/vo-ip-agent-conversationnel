@@ -3,12 +3,14 @@
 
 use std::net::SocketAddr;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use rvoip_sip::api::AuthScheme;
 use rvoip_sip::{
-    CallHandler, CallHandlerDecision, Event, IncomingCall, IncomingRegister, SipAuthChallenge,
-    SipAuthDecision, SipAuthScheme, SipAuthService, SipTransportSecurityContext, TypedHeader,
+    CallHandler, CallHandlerDecision, Event, HeaderName, IncomingCall, IncomingRegister,
+    SipAuthChallenge, SipAuthDecision, SipAuthScheme, SipAuthService, SipRequestOptions,
+    SipTransportSecurityContext, TypedHeader,
 };
 use tracing::{debug, info, warn};
 
@@ -16,6 +18,7 @@ use voip_common::proto::common::EventType;
 use voip_common::Metrics;
 
 use crate::accounts::Accounts;
+use crate::attempts::{AttemptLimiter, LimitedAuth, Verdict};
 use crate::calls::{Calls, Notice};
 use crate::config::SipConfig;
 use crate::engine::{reason_phrase, CallEngine};
@@ -27,7 +30,7 @@ use crate::uri::SipAddress;
 /// the whole server, so none of them may wait for a phone.
 pub struct SipFrontend {
     config: SipConfig,
-    auth: SipAuthService,
+    auth: LimitedAuth,
     location: Arc<LocationService>,
     calls: Arc<Calls>,
     legs: Arc<LegRouter>,
@@ -41,13 +44,19 @@ pub struct SipFrontend {
 enum Identity {
     User(String),
     Challenge(SipAuthChallenge),
+    /// Too many wrong passwords.
+    Blocked {
+        retry_after: Duration,
+    },
     Unavailable,
 }
 
 impl SipFrontend {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         config: SipConfig,
         accounts: Arc<Accounts>,
+        attempts: Arc<AttemptLimiter>,
         location: Arc<LocationService>,
         calls: Arc<Calls>,
         legs: Arc<LegRouter>,
@@ -55,7 +64,11 @@ impl SipFrontend {
         metrics: &Metrics,
     ) -> Self {
         Self {
-            auth: SipAuthService::new().with_digest_provider(config.domain.clone(), accounts),
+            auth: LimitedAuth {
+                service: SipAuthService::new()
+                    .with_digest_provider(config.domain.clone(), accounts),
+                limiter: attempts,
+            },
             config,
             location,
             calls,
@@ -84,6 +97,17 @@ impl SipFrontend {
                 } else {
                     "challenged"
                 });
+            }
+            Identity::Blocked { retry_after } => {
+                let seconds = u32::try_from(retry_after.as_secs())
+                    .unwrap_or(u32::MAX)
+                    .max(1);
+                request
+                    .reject_builder(503)
+                    .with_raw_header(HeaderName::RetryAfter, seconds.to_string())?
+                    .send()
+                    .await?;
+                return Ok("blocked");
             }
             Identity::Unavailable => {
                 request.reject_builder(503).send().await?;
@@ -202,7 +226,7 @@ impl SipFrontend {
                 }
                 return Err(401);
             }
-            Identity::Unavailable => return Err(503),
+            Identity::Blocked { .. } | Identity::Unavailable => return Err(503),
         };
         // The callee trusts the displayed caller: it must be the real one.
         let from = SipAddress::parse(&call.from).ok_or(403_u16)?;
@@ -275,13 +299,14 @@ impl CallHandler for SipFrontend {
     }
 }
 
-fn identity(decision: rvoip_sip::Result<SipAuthDecision>) -> Identity {
-    match decision {
-        Ok(SipAuthDecision::Authorized(identity)) => match identity.username {
+fn identity(verdict: rvoip_sip::Result<Verdict>) -> Identity {
+    match verdict {
+        Ok(Verdict::Blocked { retry_after }) => Identity::Blocked { retry_after },
+        Ok(Verdict::Checked(SipAuthDecision::Authorized(identity))) => match identity.username {
             Some(user) => Identity::User(user),
             None => Identity::Unavailable,
         },
-        Ok(SipAuthDecision::Rejected { challenges }) => challenges
+        Ok(Verdict::Checked(SipAuthDecision::Rejected { challenges })) => challenges
             .into_iter()
             .find(|challenge| challenge.scheme == SipAuthScheme::Digest)
             .map_or(Identity::Unavailable, Identity::Challenge),
@@ -344,6 +369,6 @@ fn user_agent(request: &IncomingRegister) -> Option<String> {
         })
 }
 
-fn source_address(transport: &SipTransportSecurityContext) -> Option<SocketAddr> {
+pub fn source_address(transport: &SipTransportSecurityContext) -> Option<SocketAddr> {
     transport.remote_addr.as_deref()?.parse().ok()
 }
