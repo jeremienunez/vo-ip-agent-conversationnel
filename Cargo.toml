@@ -32,6 +32,7 @@ hyper = { version = "1.7", features = ["full"] }
 tonic = { version = "0.12", features = ["tls", "gzip", "zstd"] }
 prost = "0.13"
 tonic-build = "0.12"
+protox = "0.8"      # Pure Rust protobuf compiler: no system `protoc` needed
 tonic-health = "0.12"
 tonic-reflection = "0.12"
 
