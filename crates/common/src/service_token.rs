@@ -87,23 +87,27 @@ fn same_bytes(left: &[u8], right: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use tonic::Code;
+
     use super::*;
 
     const SECRET: &str = "0123456789abcdef0123456789abcdef";
     const OTHER: &str = "0123456789abcdef0123456789abcdeX";
 
-    fn exchange(sent: Option<&str>, required: Option<&str>) -> std::result::Result<(), Status> {
+    fn exchange(sent: Option<&str>, required: Option<&str>) -> std::result::Result<(), Code> {
         let token = |secret: &str| ServiceToken::new(secret).unwrap();
-        let request = SendToken(sent.map(token)).call(Request::new(()))?;
-        RequireToken(required.map(token)).call(request).map(drop)
+        SendToken(sent.map(token))
+            .call(Request::new(()))
+            .and_then(|request| RequireToken(required.map(token)).call(request))
+            .map(drop)
+            .map_err(|status| status.code())
     }
 
     #[test]
     fn only_the_same_secret_goes_through() {
         assert!(exchange(Some(SECRET), Some(SECRET)).is_ok());
         for sent in [None, Some(OTHER)] {
-            let refusal = exchange(sent, Some(SECRET)).unwrap_err();
-            assert_eq!(refusal.code(), tonic::Code::Unauthenticated);
+            assert_eq!(exchange(sent, Some(SECRET)), Err(Code::Unauthenticated));
         }
     }
 
