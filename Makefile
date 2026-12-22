@@ -12,8 +12,9 @@ lint:
 test:
 	$(CARGO) test --workspace
 
+# Needs TEST_NATS_URL
 test-integration:
-	$(CARGO) test --workspace --tests
+	$(CARGO) test --workspace -- --include-ignored
 
 miri:
 	$(CARGO) miri test --workspace
