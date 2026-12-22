@@ -96,6 +96,12 @@ impl From<tonic::Status> for VoipError {
     }
 }
 
+impl From<VoipError> for tonic::Status {
+    fn from(error: VoipError) -> Self {
+        error.to_status()
+    }
+}
+
 impl VoipError {
     /// Convert to gRPC status
     pub fn to_status(&self) -> tonic::Status {

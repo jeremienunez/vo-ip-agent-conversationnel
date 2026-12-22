@@ -10,8 +10,6 @@ pub mod telemetry;
 pub mod types;
 
 /// Generated gRPC contracts.
-// The generated code is not ours to lint.
-#[allow(clippy::all)]
 pub mod proto {
     pub mod common {
         tonic::include_proto!("voip.common");

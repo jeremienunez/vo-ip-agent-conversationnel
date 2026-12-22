@@ -27,3 +27,4 @@ voip-media = { path = "../media" }
 [dev-dependencies]
 md-5 = { workspace = true }
 tower = { workspace = true }
+voip-testkit = { path = "../testkit" }

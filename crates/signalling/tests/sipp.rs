@@ -3,14 +3,12 @@
 //! The scenarios are in `tests/integration/sipp`. The `sipp` program is needed
 //! (package `sip-tester` on Debian and Ubuntu).
 
-mod support;
-
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use support::{Platform, DOMAIN};
 use tokio::process::{Child, Command};
+use voip_testkit::{Platform, DOMAIN};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -73,7 +71,7 @@ async fn succeed(name: &str, child: Child) {
 async fn sipp_phones_register_and_call_each_other() {
     let platform = Platform::start().await;
     let server = platform.sip_addr;
-    let (alice, bob) = (support::free_port(), support::free_port());
+    let (alice, bob) = (voip_testkit::free_port(), voip_testkit::free_port());
 
     succeed("options", sipp(server, "options", "alice", alice, None)).await;
     succeed(

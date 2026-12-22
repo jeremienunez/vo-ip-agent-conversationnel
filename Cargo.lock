@@ -5483,7 +5483,6 @@ dependencies = [
  "jsonwebtoken 9.3.1",
  "prometheus",
  "reqwest 0.12.28",
- "rvoip-sip",
  "serde",
  "serde_json",
  "tokio",
@@ -5491,7 +5490,7 @@ dependencies = [
  "tracing",
  "uuid",
  "voip-common",
- "voip-signalling",
+ "voip-testkit",
 ]
 
 [[package]]
@@ -5571,6 +5570,18 @@ dependencies = [
  "uuid",
  "voip-common",
  "voip-media",
+ "voip-testkit",
+]
+
+[[package]]
+name = "voip-testkit"
+version = "0.1.0"
+dependencies = [
+ "rvoip-sip",
+ "tokio",
+ "tonic 0.12.3",
+ "voip-common",
+ "voip-signalling",
 ]
 
 [[package]]

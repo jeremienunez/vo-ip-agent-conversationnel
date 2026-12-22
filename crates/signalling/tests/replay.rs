@@ -1,14 +1,12 @@
 //! A REGISTER captured on the network must not let anyone else register: they
 //! would receive the calls of the subscriber.
 
-mod support;
-
 use std::time::Duration;
 
 use md5::{Digest, Md5};
-use support::{Platform, DOMAIN};
 use tokio::net::UdpSocket;
 use uuid::Uuid;
+use voip_testkit::{Platform, DOMAIN};
 
 use voip_common::digest::ha1;
 
