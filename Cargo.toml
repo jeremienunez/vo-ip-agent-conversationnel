@@ -11,7 +11,7 @@ resolver = "2"
 [workspace.package]
 edition = "2021"
 license = "MIT"
-rust-version = "1.94"
+rust-version = "1.95"
 authors = ["VoIP Team"]
 repository = "https://github.com/voip/server"
 keywords = ["voip", "sip", "rtp", "webrtc", "telephony"]
@@ -109,10 +109,8 @@ test-case = "3.3"
 rstest = "0.24"
 tempfile = "3.14"
 
-# SIP/RTP specific (to be added)
-# rvoip = "0.1"  # When available
-# webrtc = "0.12"
-# gstreamer = "0.24"
+# SIP/RTP stack (ADR-001)
+rvoip-sip = "0.5.11"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
