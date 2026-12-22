@@ -1,6 +1,7 @@
 //! Common types, utilities, and proto definitions for VoIP microservices
 
 pub mod digest;
+pub mod discovery;
 pub mod env;
 pub mod errors;
 pub mod events;
@@ -42,6 +43,7 @@ pub mod proto {
 }
 
 // Re-export commonly used types
+pub use discovery::{ConsulRegistration, ServiceEndpoint};
 pub use env::Env;
 pub use errors::{Result, VoipError};
 pub use events::{EventBus, EventHandler};
@@ -93,6 +95,23 @@ pub async fn init_service(config: &ServiceConfig) -> Result<ServiceContext> {
         events,
         storage,
     })
+}
+
+/// Resolve when the process is asked to stop (Ctrl+C or SIGTERM).
+pub async fn shutdown_signal() -> Result<()> {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        let mut terminate = signal(SignalKind::terminate())?;
+        tokio::select! {
+            result = tokio::signal::ctrl_c() => result?,
+            _ = terminate.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    tokio::signal::ctrl_c().await?;
+    tracing::info!("stop requested");
+    Ok(())
 }
 
 #[cfg(test)]
