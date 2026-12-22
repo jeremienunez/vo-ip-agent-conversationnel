@@ -66,9 +66,9 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json", "time"] }
 tracing-opentelemetry = "0.33"
 opentelemetry = { version = "0.32", features = ["trace", "metrics"] }
-opentelemetry-otlp = { version = "0.32", features = ["tonic", "metrics", "trace"] }
+opentelemetry-otlp = { version = "0.32", default-features = false, features = ["grpc-tonic", "trace"] }
 opentelemetry_sdk = { version = "0.32.1", features = ["rt-tokio"] }
-prometheus = "0.14"
+prometheus = { version = "0.14", features = ["process"] }
 metrics = "0.24"
 metrics-exporter-prometheus = "0.16"
 

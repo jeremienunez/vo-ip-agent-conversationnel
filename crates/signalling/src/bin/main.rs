@@ -11,7 +11,7 @@ use voip_signalling::SignallingService;
 #[tokio::main]
 async fn main() -> Result<()> {
     let config = ServiceConfig::from_env(&Env::process(), "signalling-service");
-    init_telemetry(&config.name, &config)
+    let _telemetry = init_telemetry(&config.name, &config)
         .map_err(|e| VoipError::Internal(format!("init telemetry failed: {}", e)))?;
     info!("starting signalling service");
 
