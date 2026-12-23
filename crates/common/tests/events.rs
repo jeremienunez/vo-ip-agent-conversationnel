@@ -42,6 +42,33 @@ async fn published_events_reach_the_subscribers() {
 
 #[tokio::test]
 #[ignore = "needs TEST_NATS_URL"]
+async fn requests_and_replies_travel_as_json() {
+    let bus = EventBus::connect(&url()).await.unwrap();
+    let subject = format!("test.{}", uuid::Uuid::new_v4().simple());
+    let mut requests = bus.responder(&subject).await.unwrap();
+    bus.ping().await.unwrap();
+
+    let answering = bus.clone();
+    tokio::spawn(async move {
+        let request = requests.next().await.unwrap();
+        let question: Vec<u32> = serde_json::from_slice(&request.payload).unwrap();
+        let reply_to = request.reply.unwrap();
+        let sum: u32 = question.iter().sum();
+        answering.publish(&reply_to, &sum).await.unwrap();
+    });
+
+    let answer: u32 = tokio::time::timeout(
+        Duration::from_secs(5),
+        bus.request(&subject, &vec![20_u32, 22]),
+    )
+    .await
+    .expect("no answer")
+    .unwrap();
+    assert_eq!(answer, 42);
+}
+
+#[tokio::test]
+#[ignore = "needs TEST_NATS_URL"]
 async fn wrong_credentials_are_refused_without_leaking_them() {
     let mut url: async_nats::ServerAddr = url().parse().unwrap();
     if url.username().is_none() {

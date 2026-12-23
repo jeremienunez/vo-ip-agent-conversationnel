@@ -38,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the observability stack are optional profiles
 
 ### Security
+- `bincode`, no longer maintained, is replaced by JSON in the generic publish
+  and request functions of the event bus. Events of the services are Protocol
+  Buffers and do not change
+- The NATS client is built without NKey authentication, which the services do
+  not use: it brought `curve25519-dalek` 4 (RUSTSEC-2026-0620)
 - `jsonwebtoken` 9 → 12: fixes GHSA-h395-gr6q-cpjc
 
 ### Fixed
