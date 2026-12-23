@@ -1,12 +1,24 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use socket2::SockRef;
+use tokio::net::UdpSocket;
 use tokio::sync::mpsc::error::TrySendError;
 use tracing::{debug, warn};
 
 use super::{Peer, Protocol, Shared};
 
 const MAX_DATAGRAM: usize = 65_535;
+/// Room for the datagrams of a few thousand phones that all speak at once, as
+/// after a power cut. The system may grant less.
+const BUFFER_SIZE: usize = 4 * 1024 * 1024;
+
+/// Ask the system to keep more datagrams while the previous ones are read.
+pub(super) fn enlarge_buffer(socket: &UdpSocket) {
+    if let Err(error) = SockRef::from(socket).set_recv_buffer_size(BUFFER_SIZE) {
+        debug!(%error, "the reception buffer keeps its size");
+    }
+}
 
 /// Read the datagrams until the endpoint stops.
 pub(super) async fn receive(shared: Arc<Shared>) {
@@ -25,7 +37,7 @@ pub(super) async fn receive(shared: Arc<Shared>) {
             }
         };
         let data = &buffer[..length];
-        if is_keep_alive(data) {
+        if is_keep_alive(data) || !shared.pace.allows(address.ip()) {
             continue;
         }
         let peer = Peer {

@@ -176,11 +176,11 @@ async fn messages_can_be_exchanged_during_the_call() {
 }
 
 /// A request that arrives after a later one is refused: they must leave in
-/// the order of their numbers.
+/// the order of their numbers. Over TCP, nothing else can change this order.
 #[tokio::test(flavor = "multi_thread")]
 async fn simultaneous_messages_are_all_accepted() {
     let (alice, mut bob) = phones().await;
-    let (caller, _callee) = talk(&alice, &mut bob, Protocol::Udp).await;
+    let (caller, _callee) = talk(&alice, &mut bob, Protocol::Tcp).await;
     for _ in 0..30 {
         let mut messages = tokio::task::JoinSet::new();
         for number in 0..100 {

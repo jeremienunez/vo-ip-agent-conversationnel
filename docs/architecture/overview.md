@@ -92,12 +92,15 @@ Le transfert remplace un des deux dialogues pendant que l'autre continue : la pe
 
 | Risque | Réponse | Où |
 |--------|---------|----|
-| Deviner un mot de passe | Attente après trop d'échecs, par compte et par adresse | `core/usecases/limit_attempts` |
+| Deviner un mot de passe | Attente après trop d'échecs, par compte et par adresse. Un étranger ne bloque pas l'abonné : le compte n'attend que pour l'adresse d'où viennent les échecs | `core/usecases/limit_attempts` |
 | Rejouer un enregistrement capturé | Un compteur par défi Digest | `sip/auth/server` |
 | Se faire passer pour un autre abonné | L'identité prouvée doit être celle annoncée | `adapters/sip/identity` |
 | Écouter ou injecter du son | Seules les adresses liées à l'appel sont acceptées ; SRTP avec protection contre le rejeu | `media/relay/gate`, `media/srtp` |
 | Prendre l'appel de quelqu'un d'autre | Un transfert ne vise que ses propres appels | `core/usecases/calls/transfer` |
-| Saturer le serveur | Connexions, tailles de message et files bornées | `sip/transport`, `sip/transaction` |
+| Inonder le serveur de messages | Deux cents messages par seconde et par adresse, tant qu'aucun téléphone n'y a prouvé son identité | `sip/transport/pace` |
+| Occuper toutes les places | Connexions, tailles de message et files bornées, en tout et par adresse | `sip/transport`, `sip/transaction` |
+| Arrêter le service avec un message abîmé | Rien de ce qui est reçu n'est tenu pour valide ; rien n'en est recopié sans contrôle | `sip/message`, `media/sdp` |
+| Épuiser l'API avec des requêtes inachevées | Durée et taille des requêtes bornées | `api/server`, `api/routes` |
 
 ## 5. Ce qui n'existe pas
 

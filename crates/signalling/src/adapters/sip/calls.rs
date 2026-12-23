@@ -39,7 +39,7 @@ impl CallDesk {
                     sdp: invite.sdp(),
                 });
             }
-            Err((status, header)) => leg.reject_with(status, header).await,
+            Err((status, header)) => leg.dismiss(status, header).await,
         }
     }
 

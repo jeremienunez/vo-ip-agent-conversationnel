@@ -6,8 +6,10 @@ Ce qui existe est décrit dans le [README](README.md) et le [journal des version
 
 - [ ] Essayer les téléphones réellement visés (Linphone, Zoiper, postes Yealink, Grandstream…) et corriger ce qui en ressort
 - [ ] Essayer derrière un vrai routeur et sur un réseau qui perd des paquets
-- [ ] Laisser tourner plusieurs jours sous charge, et surveiller la mémoire
+- [ ] Laisser tourner plusieurs jours sous charge, et surveiller la mémoire (`make load ONLY=endurance SECONDS=…`)
+- [ ] Mesurer la charge depuis une autre machine, à travers un vrai réseau
 - [ ] Limiter les requêtes de l'API par client
+- [ ] Limiter le nombre d'appels simultanés par abonné
 - [ ] Journal des actions administratives
 - [ ] Décider de la durée de conservation du journal des appels, et l'appliquer
 - [ ] Envoyer les alertes quelque part (Alertmanager)

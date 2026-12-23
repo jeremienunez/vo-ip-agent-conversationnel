@@ -58,7 +58,7 @@ only when its variable is set.
 | `crates/signalling` | The SIP server (program `voip-signalling`) |
 | `crates/api` | The REST API (program `voip-api`) |
 | `crates/common` | Settings, storage, events, telemetry, gRPC contracts |
-| `crates/testkit` | Softphones and recorded voices for the tests, load measurement |
+| `crates/testkit` | Softphones, recorded voices and damaged messages for the tests |
 | `features/` | What the service does, as scenarios in plain English that the tests play |
 | `config/` | Settings of the development environment |
 | `docs/` | [Architecture, decisions, development, project](docs/README.md) |
@@ -190,7 +190,8 @@ make voice              # a call with recorded voices, to listen to
 make behaviour          # the scenarios of features/, sentence by sentence
 make coverage           # every test, with PostgreSQL, NATS and SIPp
 make audit              # vulnerabilities and licenses of the dependencies
-make load CALLS=500     # how many conversations can this machine carry?
+make fuzz SECONDS=60    # attack the services with damaged messages
+make load               # how much can this machine carry?
 ```
 
 [`docs/development/`](docs/development/README.md) says where to change what, the
@@ -199,12 +200,17 @@ rules of the code, how the [tests](docs/development/tests.md) work and how to
 
 ## Capacity
 
-Measured on 2026-12-23 on a virtual machine with 8 cores, optimised build,
-everything on the loopback interface. A real network will do worse.
+Measured on 2026-12-23 with `make load`, on a virtual machine with 8 virtual
+cores that was also running other programs. The phones were on the same machine:
+a real network will do worse.
 
 | Measure | Result |
 |---------|--------|
-| 1,000 conversations with audio, for 15 seconds | no audio lost, 4.5 cores **for the server and the 2,000 phones together** |
+| 1,000 conversations with audio | no audio lost, 1.7 cores and 88 MB of memory for the server |
+| Calls started and ended without a pause | up to 1,100 per second |
+| 58,000 calls in ten minutes | none failed, memory stable at 102 MB, no file left open |
+| 2,000 phones that all come back at once | all registered in less than 4 seconds |
+| 40,000 requests per second from one unknown address | the calls of the subscribers go on: none refused, no audio lost |
 | 1,000 simultaneous SIPp calls, 100 new ones per second, without audio | none failed, 82 MB of memory for the server |
 | Memory of the server at rest | 8 MB |
 
@@ -214,9 +220,11 @@ everything on the loopback interface. A real network will do worse.
   relying on it.
 - The server never opens a TLS connection to a phone: a phone on TLS is called
   through the connection it registered with, and has to keep it open.
-- Password guessing is slowed down per account and per source address, not
-  stopped: someone with many addresses can still try. Filter the access to
-  the SIP ports where you can.
+- Password guessing and floods are limited per source address: someone with
+  thousands of addresses can still try. Filter the access to the SIP ports where
+  you can.
+- Nothing limits the number of calls of one subscriber, nor the requests of one
+  client of the API.
 - Calls only connect subscribers of the same server: no operator trunk, queue or
   recording.
 - No messaging: neither voicemail nor text messages.

@@ -5,16 +5,9 @@ use std::time::Duration;
 use reqwest::StatusCode;
 use serde_json::json;
 
-use crate::support::{token, wait_for_state, Api};
+use crate::support::{database, token, wait_for_state, Api};
 use voip_api::auth::Role;
-use voip_common::Storage;
 use voip_testkit::{PhoneSettings, Platform, DOMAIN};
-
-async fn database() -> (String, Storage) {
-    let url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL is not set");
-    let storage = Storage::connect(&url).await.unwrap();
-    (url, storage)
-}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_administrator_sees_the_registered_phones() {

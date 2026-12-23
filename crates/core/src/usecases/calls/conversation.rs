@@ -1,8 +1,10 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::time::{interval, sleep, sleep_until, timeout, Instant, MissedTickBehavior};
 use tracing::debug;
 
+use super::messages::Messages;
 use super::party::{Party, Side};
 use super::service::{CallService, CallTask, Order};
 use super::transfer::PendingTransfer;
@@ -28,6 +30,8 @@ pub(super) struct Conversation<'a> {
     pub parties: [Option<Party>; 2],
     /// Who put the other on hold, by [`Side`].
     pub held_by: [bool; 2],
+    /// What is passed on to each [`Side`].
+    messages: [Messages; 2],
     pub transfer: Option<PendingTransfer>,
     /// Measured before the last party left for another call.
     pub quality: Option<CallQuality>,
@@ -47,6 +51,7 @@ impl<'a> Conversation<'a> {
             task,
             parties: [Some(caller), Some(callee)],
             held_by: [false; 2],
+            messages: [(); 2].map(|()| Messages::new(Arc::clone(&service.lines))),
             transfer: None,
             quality: None,
         }
@@ -118,8 +123,8 @@ impl<'a> Conversation<'a> {
             }
             LineEvent::Info { content_type, body } => {
                 if let Some(other) = self.party(side.other()) {
-                    let lines = &self.service.lines;
-                    lines.send_info(&other.line, &content_type, body).await;
+                    let messages = &self.messages[side.other() as usize];
+                    messages.pass_on(other.line.clone(), content_type, body);
                 }
             }
             LineEvent::Ringing | LineEvent::Answered { .. } => {}

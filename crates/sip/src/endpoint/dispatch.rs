@@ -27,38 +27,40 @@ impl Core {
             }
         };
         if let Some(refusal) = unsupported(&transaction.request) {
-            return transaction.respond(refusal).await;
+            return transaction.dismiss(refusal).await;
         }
         let in_dialog = transaction.request.to().is_ok_and(|to| to.tag().is_some());
         match transaction.request.method {
-            Method::Options => transaction.respond(self.capabilities(&transaction)).await,
+            Method::Options => transaction.dismiss(self.capabilities(&transaction)).await,
             Method::Cancel => self.cancel(&transaction).await,
             _ if in_dialog => match self.leg_of(&transaction.request) {
                 Some(leg) => leg.receive(transaction).await,
-                None => transaction.reply(StatusCode::NO_SUCH_CALL).await,
+                None => no_such_call(&transaction).await,
             },
             Method::Invite => {
-                transaction.reply(StatusCode::TRYING).await;
                 let leg = CallLeg::received(Arc::clone(self), Arc::clone(&transaction));
                 self.legs.insert(leg.id().clone(), leg.clone());
                 if !offer(incoming, Incoming::Call(leg.clone())) {
-                    leg.reject(StatusCode::SERVICE_UNAVAILABLE).await;
+                    leg.dismiss(StatusCode::SERVICE_UNAVAILABLE, None).await;
                 }
             }
             Method::Register => {
                 if !offer(incoming, Incoming::Register(Arc::clone(&transaction))) {
-                    transaction.reply(StatusCode::SERVICE_UNAVAILABLE).await;
+                    let overloaded = StatusCode::SERVICE_UNAVAILABLE;
+                    transaction
+                        .dismiss(transaction.request.response(overloaded))
+                        .await;
                 }
             }
             Method::Bye | Method::Notify | Method::Info | Method::Update | Method::Refer => {
-                transaction.reply(StatusCode::NO_SUCH_CALL).await;
+                no_such_call(&transaction).await;
             }
             Method::Ack | Method::Other(_) => {
                 let refusal = transaction
                     .request
                     .response(StatusCode::METHOD_NOT_ALLOWED)
                     .with_header(headers::ALLOW, Method::ALLOWED);
-                transaction.respond(refusal).await;
+                transaction.dismiss(refusal).await;
             }
         }
     }
@@ -74,7 +76,7 @@ impl Core {
 
     async fn cancel(&self, cancel: &Arc<ServerTransaction>) {
         let Some(invite) = self.transactions.cancelled_invite(&cancel.request) else {
-            return cancel.reply(StatusCode::NO_SUCH_CALL).await;
+            return no_such_call(cancel).await;
         };
         cancel.reply(StatusCode::OK).await;
         let leg = self
@@ -96,6 +98,11 @@ impl Core {
             .with_header(headers::ACCEPT, "application/sdp")
             .with_header(headers::USER_AGENT, &self.user_agent)
     }
+}
+
+async fn no_such_call(transaction: &Arc<ServerTransaction>) {
+    let refusal = transaction.request.response(StatusCode::NO_SUCH_CALL);
+    transaction.dismiss(refusal).await;
 }
 
 /// Refuse the requests that rely on an extension, as they ask to be

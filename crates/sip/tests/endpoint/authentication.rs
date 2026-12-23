@@ -1,9 +1,13 @@
 //! Challenges, on requests and on calls.
+use std::net::{IpAddr, Ipv4Addr};
+
 use crate::support::{answered, phones, soon, ANSWER};
 use voip_sip::auth::{Credentials, DigestServer, Login, Verdict};
 use voip_sip::message::{headers, Request};
 use voip_sip::{LegEvent, Method, Protocol, SipUri, StatusCode};
 
+/// Where the phones of these tests are.
+const PHONE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 /// MD5 of `alice:pbx.test:secret`.
 const HA1: &str = "3806e6b4bb240a49ce58b1b2ede40a0c";
 
@@ -16,7 +20,7 @@ fn login(password: &str) -> Login {
 
 fn verdict(server: &DigestServer, request: &Request, header: &str, ha1: &str) -> Option<Verdict> {
     let credentials = Credentials::parse(request.headers.get(header)?)?;
-    Some(server.verify(&credentials, &request.method, &request.uri, Some(ha1)))
+    Some(server.verify(&credentials, request, PHONE, Some(ha1)))
 }
 
 #[tokio::test]
@@ -42,7 +46,7 @@ async fn a_registration_answers_the_challenge() {
     let refusal = first
         .request
         .response(StatusCode::UNAUTHORIZED)
-        .with_header(headers::WWW_AUTHENTICATE, server.challenge(false));
+        .with_header(headers::WWW_AUTHENTICATE, server.challenge(PHONE, false));
     first.respond(refusal).await;
     let second = registrar.next_register().await;
     assert_eq!(
@@ -62,10 +66,10 @@ async fn a_call_answers_the_challenge_only_once() {
     for (password, expected) in [("secret", Verdict::Accepted), ("guess", Verdict::Wrong)] {
         let mut caller = alice.call_peer(server_side.address(), peer, Some(login(password)));
         let first = server_side.next_call().await;
-        let challenge = Some((headers::PROXY_AUTHENTICATE, server.challenge(false)));
+        let challenge = Some((headers::PROXY_AUTHENTICATE, server.challenge(PHONE, false)));
         first
             .leg
-            .reject_with(StatusCode::PROXY_AUTHENTICATION_REQUIRED, challenge.clone())
+            .dismiss(StatusCode::PROXY_AUTHENTICATION_REQUIRED, challenge.clone())
             .await;
         let second = server_side.next_call().await;
         let invite = second.leg.invite().unwrap();
@@ -79,7 +83,7 @@ async fn a_call_answers_the_challenge_only_once() {
         } else {
             second
                 .leg
-                .reject_with(StatusCode::PROXY_AUTHENTICATION_REQUIRED, challenge)
+                .dismiss(StatusCode::PROXY_AUTHENTICATION_REQUIRED, challenge)
                 .await;
             assert!(matches!(
                 caller.next().await,
@@ -102,11 +106,8 @@ async fn a_call_can_be_given_up_after_the_challenge() {
     // The first request already gave a sign of life.
     first.leg.ring().await.unwrap();
     assert_eq!(caller.next().await, LegEvent::Ringing);
-    let challenge = Some((headers::WWW_AUTHENTICATE, server.challenge(false)));
-    first
-        .leg
-        .reject_with(StatusCode::UNAUTHORIZED, challenge)
-        .await;
+    let challenge = Some((headers::WWW_AUTHENTICATE, server.challenge(PHONE, false)));
+    first.leg.dismiss(StatusCode::UNAUTHORIZED, challenge).await;
     let mut second = server_side.next_call().await;
     second.leg.ring().await.unwrap();
     assert_eq!(caller.next().await, LegEvent::Ringing);

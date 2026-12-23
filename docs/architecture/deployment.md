@@ -36,7 +36,9 @@ Dans Docker, chaque port publié coûte une règle de redirection : `docker-comp
 - Créer les comptes par l'API, et laisser `SIP_ACCOUNTS` vide.
 - Placer l'API derrière un proxy HTTPS : elle parle HTTP en clair.
 - Garder gRPC, NATS et PostgreSQL sur un réseau privé.
-- Filtrer les ports SIP par adresse quand c'est possible : un port 5060 ouvert à Internet est attaqué dès les premières minutes.
+- Filtrer les ports SIP par adresse quand c'est possible : un port 5060 ouvert à Internet est attaqué dès les premières minutes. Le service limite chaque adresse inconnue à 200 messages par seconde ; contre une attaque venue de milliers d'adresses, il faut un pare-feu ou la protection de l'hébergeur.
+- Sous Linux, autoriser un grand tampon de réception, pour absorber le retour simultané de milliers de téléphones : `sysctl -w net.core.rmem_max=4194304`. Le service le demande au démarrage et se contente de ce qu'il obtient.
+- Compter environ 25 Ko de mémoire par appel, gardés 32 secondes après sa fin comme le demande SIP.
 - Sauvegarder PostgreSQL.
 - Prévoir la coupure : à l'arrêt (`SIGTERM`), les appels en cours sont raccrochés et inscrits au journal. Au redémarrage, chaque téléphone doit se réenregistrer avant d'être joignable.
 
@@ -87,6 +89,7 @@ Les services lisent uniquement des variables d'environnement. Une variable vide 
 |----------|--------|-------------|
 | `JWT_SECRET` | obligatoire | Signe les jetons, 32 caractères au moins |
 | `API_BIND_ADDR` | `127.0.0.1:3000` | Adresse d'écoute HTTP |
+| `API_REQUEST_TIMEOUT_SECS` | `30` | Temps laissé à un client pour envoyer sa requête, et au service pour y répondre |
 | `SIGNALLING_GRPC_URL` | `http://127.0.0.1:50051` | Interface de contrôle de la signalisation |
 | `INTERNAL_GRPC_TOKEN` | – | Le même secret que celui de la signalisation |
 | `SIP_DOMAIN` | `127.0.0.1` | Doit être le même que celui de la signalisation |

@@ -1,5 +1,6 @@
 //! One side of a call, from the first ring to the hang-up.
 
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -130,7 +131,8 @@ impl CallLeg {
         Ok(())
     }
 
-    /// Answer the call with this session description.
+    /// Answer the call with this session description. The caller is no longer a
+    /// stranger: their next messages are always read.
     pub async fn accept(&self, sdp: &str) -> Result<(), LegError> {
         let invite = {
             let mut phase = self.inner.phase.lock();
@@ -146,6 +148,7 @@ impl CallLeg {
             };
             invite
         };
+        invite.welcome_sender();
         let mut response = self
             .complete(invite.request.response(StatusCode::OK))
             .with_body(SDP, sdp);
@@ -170,47 +173,54 @@ impl CallLeg {
 
     /// Refuse the call.
     pub async fn reject(&self, status: StatusCode) {
-        self.reject_with(status, None).await;
+        if let Some(invite) = self.finish_received() {
+            invite.respond(self.refusal(&invite, status)).await;
+        }
     }
 
-    /// Refuse the call and say more in a header, such as a challenge.
-    pub async fn reject_with(&self, status: StatusCode, header: Option<(&'static str, String)>) {
+    /// Refuse the call of someone who did not prove who they are, and remember
+    /// nothing of it. The header says more, such as a challenge.
+    pub async fn dismiss(&self, status: StatusCode, header: Option<(&'static str, String)>) {
         let Some(invite) = self.finish_received() else {
             return;
         };
-        let mut response = invite
-            .request
-            .response(status)
-            .with_to_tag(&self.inner.id.0);
+        let mut response = self.refusal(&invite, status);
         if let Some((name, value)) = header {
             response.headers.push(name, value);
         }
-        invite.respond(response).await;
+        invite.dismiss(response).await;
+    }
+
+    fn refusal(&self, invite: &ServerTransaction, status: StatusCode) -> Response {
+        let response = invite.request.response(status);
+        response.with_to_tag(&self.inner.id.0)
     }
 
     // ----- During the call -----
 
     /// Propose another session description, and return the one of the other
-    /// party.
+    /// party. Refused when they propose one themselves: theirs comes first.
     pub async fn offer(&self, sdp: &str) -> Result<Option<String>, LegError> {
+        const BUSY: LegError = LegError::Refused(StatusCode::REQUEST_PENDING);
         let _guard = self.inner.offering.lock().await;
-        if self.inner.offer_received.lock().is_some() {
-            // Their own change comes first.
-            return Err(LegError::Refused(StatusCode::REQUEST_PENDING));
-        }
-        for _ in 1..OFFER_ATTEMPTS {
+        for attempt in 1..=OFFER_ATTEMPTS {
+            if self.inner.offer_received.lock().is_some() {
+                break;
+            }
             self.inner.offer_pending.store(true, Ordering::SeqCst);
             let result = self.offer_once(sdp).await;
             self.inner.offer_pending.store(false, Ordering::SeqCst);
-            if result != Err(LegError::Refused(StatusCode::REQUEST_PENDING)) {
+            if result != Err(BUSY) {
                 return result;
             }
-            // Both sides changed the media at once: let one of them finish
-            // (RFC 3261 §14.1).
-            let delay = rand::thread_rng().gen_range(100..1500);
-            sleep(Duration::from_millis(delay)).await;
+            if attempt < OFFER_ATTEMPTS {
+                // Both sides changed the media at once: let one of them finish
+                // (RFC 3261 §14.1).
+                let delay = rand::thread_rng().gen_range(100..1500);
+                sleep(Duration::from_millis(delay)).await;
+            }
         }
-        self.offer_once(sdp).await
+        Err(BUSY)
     }
 
     async fn offer_once(&self, sdp: &str) -> Result<Option<String>, LegError> {
@@ -306,12 +316,27 @@ impl CallLeg {
 
     /// End the leg, whatever its phase, and wait until the other party knows.
     pub async fn hang_up(&self) {
+        let leg = self.clone();
+        // In its own task: it goes to its end even if nobody waits for it.
+        let _ = tokio::spawn(async move { leg.leave().await }).await;
+    }
+
+    async fn leave(&self) {
         enum Farewell {
             Refuse,
             Cancel(Option<Box<InviteHandle>>),
             Bye(Request),
             Nothing,
         }
+        // They may not know yet that we answered (RFC 3261 §15).
+        let accepted = match &*self.inner.phase.lock() {
+            Phase::Talking { accepted, .. } => accepted.clone(),
+            _ => None,
+        };
+        if let Some(accepted) = accepted {
+            accepted.acknowledged().await;
+        }
+        let turn = self.inner.sending.lock().await;
         let farewell = {
             let mut phase = self.inner.phase.lock();
             match &mut *phase {
@@ -334,7 +359,9 @@ impl CallLeg {
             Farewell::Cancel(Some(handle)) => handle.cancel(),
             Farewell::Bye(bye) => {
                 self.forget();
-                let transaction = self.start(bye);
+                let mut transaction = self.start(bye);
+                transaction.left().await;
+                drop(turn);
                 if let Err(error) = transaction.final_response().await {
                     debug!(%error, "hang-up not confirmed");
                 }
@@ -369,8 +396,7 @@ impl CallLeg {
         }
         match transaction.request.method {
             Method::Bye => {
-                *self.inner.phase.lock() = Phase::Over;
-                self.forget();
+                self.finish_talking();
                 transaction.reply(StatusCode::OK).await;
                 self.notify(LegEvent::Ended {
                     status: None,
@@ -410,6 +436,19 @@ impl CallLeg {
         }
     }
 
+    /// They hung up. If they did not acknowledge our answer, it is too late.
+    fn finish_talking(&self) {
+        let phase = std::mem::replace(&mut *self.inner.phase.lock(), Phase::Over);
+        self.forget();
+        if let Phase::Talking {
+            accepted: Some(accepted),
+            ..
+        } = phase
+        {
+            accepted.acknowledge();
+        }
+    }
+
     async fn receive_offer(&self, transaction: Arc<ServerTransaction>) {
         let accepted = {
             let mut waiting = self.inner.offer_received.lock();
@@ -420,9 +459,6 @@ impl CallLeg {
             free
         };
         if accepted {
-            if transaction.request.method == Method::Invite {
-                transaction.reply(StatusCode::TRYING).await;
-            }
             self.notify(LegEvent::Offer {
                 sdp: transaction.request.sdp(),
             });
@@ -453,11 +489,8 @@ impl CallLeg {
         let Some(invite) = self.finish_received() else {
             return;
         };
-        let response = invite
-            .request
-            .response(StatusCode::REQUEST_TERMINATED)
-            .with_to_tag(&self.inner.id.0);
-        invite.respond(response).await;
+        let refusal = self.refusal(&invite, StatusCode::REQUEST_TERMINATED);
+        invite.respond(refusal).await;
         self.notify(LegEvent::Ended {
             status: Some(StatusCode::REQUEST_TERMINATED),
             reason: "cancelled".into(),
@@ -500,21 +533,35 @@ impl CallLeg {
         )
     }
 
-    /// The call was answered. Returns `false` if it had been given up: the
-    /// dialog then only serves to hang up.
-    pub(super) fn establish(&self, dialog: Dialog) -> bool {
-        let mut phase = self.inner.phase.lock();
-        let wanted = matches!(
-            &*phase,
-            Phase::Calling {
-                cancelled: false,
-                ..
-            }
-        );
-        *phase = Phase::Talking {
-            dialog: Box::new(dialog),
-            accepted: None,
+    /// The call was answered, which `acknowledge` confirms: nothing else leaves
+    /// before. Returns `false` if it had been given up: the dialog then only
+    /// serves to hang up.
+    pub(super) async fn establish<F: Future<Output = ()>>(
+        &self,
+        dialog: Dialog,
+        sdp: Option<String>,
+        acknowledge: impl FnOnce() -> F,
+    ) -> bool {
+        let _turn = self.inner.sending.lock().await;
+        let wanted = {
+            let mut phase = self.inner.phase.lock();
+            let wanted = matches!(
+                &*phase,
+                Phase::Calling {
+                    cancelled: false,
+                    ..
+                }
+            );
+            *phase = Phase::Talking {
+                dialog: Box::new(dialog),
+                accepted: None,
+            };
+            wanted
         };
+        if wanted {
+            self.notify(LegEvent::Answered { sdp });
+        }
+        acknowledge().await;
         wanted
     }
 

@@ -7,6 +7,8 @@ use super::{Codec, CryptoLine, Direction, Media, SessionDescription};
 
 /// Beyond, the description is not one of a phone.
 const MAX_SECTIONS: usize = 16;
+/// There are 128 payload types in RTP.
+const MAX_FORMATS: usize = 128;
 
 /// Why a description cannot be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -35,7 +37,16 @@ struct Section {
 
 /// Read a description. Unknown lines are ignored, as the standard asks.
 pub fn parse(text: &str) -> Result<SessionDescription, SdpError> {
-    let mut lines = text.lines().map(str::trim_end).filter(|l| !l.is_empty());
+    // What is read here is partly written again, for the other phone: no
+    // character may mean something else to it.
+    let is_line_end = |character| matches!(character, '\r' | '\n');
+    if text.contains(|c: char| c.is_control() && c != '\t' && !is_line_end(c)) {
+        return Err(SdpError("it contains a control character"));
+    }
+    let mut lines = text
+        .split(is_line_end)
+        .map(str::trim_end)
+        .filter(|line| !line.is_empty());
     if lines.next() != Some("v=0") {
         return Err(SdpError("it does not start with v=0"));
     }
@@ -76,11 +87,16 @@ fn section(value: &str) -> Result<Section, SdpError> {
     let port = words.next().ok_or(INVALID)?;
     // `port/count`: only the first of a series of ports is used.
     let port = port.split('/').next().unwrap_or_default();
+    let protocol = words.next().ok_or(INVALID)?.to_string();
+    let formats: Vec<_> = words.map(str::to_string).collect();
+    if formats.len() > MAX_FORMATS {
+        return Err(SdpError("too many formats"));
+    }
     Ok(Section {
         kind,
         port: port.parse().map_err(|_| INVALID)?,
-        protocol: words.next().ok_or(INVALID)?.to_string(),
-        formats: words.map(str::to_string).collect(),
+        protocol,
+        formats,
         attributes: Attributes::default(),
     })
 }
@@ -250,6 +266,15 @@ mod tests {
     }
 
     #[test]
+    fn a_lone_carriage_return_ends_a_line() {
+        // Otherwise it would reach the other phone, which may read a new line.
+        let text = "v=0\nm=audio 1 RTP/AVP 0\na=fmtp:0 x=1\ra=inactive\n";
+        let media = parse(text).unwrap().media.remove(0);
+        assert_eq!(media.codecs[0].parameters.as_deref(), Some("x=1"));
+        assert_eq!(media.direction.as_str(), "inactive");
+    }
+
+    #[test]
     fn broken_descriptions_are_refused() {
         for text in [
             "",
@@ -257,6 +282,8 @@ mod tests {
             "v=0\nm=audio",
             "v=0\nm=audio x RTP/AVP 0",
             "v=0\nzz",
+            "v=0\nm=audio 1 RTP/AVP 0\na=fmtp:0 a\0b",
+            &format!("v=0\nm=audio 1 RTP/AVP{}", " 0".repeat(129)),
         ] {
             assert!(parse(text).is_err(), "{text}");
         }

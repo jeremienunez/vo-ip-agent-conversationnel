@@ -29,6 +29,7 @@ use voip_common::Storage;
 use crate::auth::Claims;
 use crate::error::ApiError;
 use crate::request_metrics::measure;
+use crate::server::limit_time;
 use crate::AppState;
 
 const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -58,6 +59,10 @@ pub fn router(state: AppState) -> Router {
         .nest("/api/v1", v1)
         .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "NOT_FOUND", "unknown route") })
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(middleware::from_fn_with_state(
+            state.request_timeout,
+            limit_time,
+        ))
         .layer(middleware::from_fn_with_state(
             state.requests.clone(),
             measure,

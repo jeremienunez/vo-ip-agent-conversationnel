@@ -23,6 +23,15 @@ pub struct Platform {
     pub certificate: Certificate,
 }
 
+/// Value of `SIP_ACCOUNTS` for `alice`, `bob`, `carol` and `more` people called
+/// `user0`, `user1`... The password of `user0` is `user0-pw`, and so on.
+pub fn accounts(more: usize) -> String {
+    let people = ["alice", "bob", "carol"].map(String::from).into_iter();
+    let everyone = people.chain((0..more).map(|number| format!("user{number}")));
+    let accounts: Vec<String> = everyone.map(|user| format!("{user}:{user}-pw")).collect();
+    accounts.join(",")
+}
+
 /// Free UDP port, for a program about to start.
 pub fn free_port() -> u16 {
     let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
@@ -37,13 +46,14 @@ impl Platform {
     /// Start with extra or replaced environment variables.
     pub async fn start_with(overrides: &[(&str, &str)]) -> Self {
         let certificate = Certificate::self_signed();
+        let subscribers = accounts(0);
         let defaults = [
             ("SIP_BIND_ADDR", "127.0.0.1:0"),
             ("SIP_TLS_BIND_ADDR", "127.0.0.1:0"),
             ("SIP_TLS_CERT_PATH", certificate.path().to_str().unwrap()),
             ("SIP_TLS_KEY_PATH", certificate.key().to_str().unwrap()),
             ("SIP_DOMAIN", DOMAIN),
-            ("SIP_ACCOUNTS", "alice:alice-pw,bob:bob-pw,carol:carol-pw"),
+            ("SIP_ACCOUNTS", &subscribers),
             ("GRPC_BIND_ADDR", "127.0.0.1:0"),
             ("ADMIN_BIND_ADDR", "127.0.0.1:0"),
         ]
@@ -74,7 +84,22 @@ impl Platform {
 
     /// Wait until the exported metrics contain `line`.
     pub async fn wait_for_metric(&self, line: &str) {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        self.wait_for_metric_within(line, Duration::from_secs(5))
+            .await;
+    }
+
+    /// Wait until every call is over and its audio ports are free again. A
+    /// phone that disappeared is given a few seconds, several times, but never
+    /// the 32 seconds after which SIP gives up.
+    pub async fn wait_for_silence(&self) {
+        for line in ["voip_calls_active_total 0", "voip_media_sessions_active 0"] {
+            self.wait_for_metric_within(line, Duration::from_secs(20))
+                .await;
+        }
+    }
+
+    async fn wait_for_metric_within(&self, line: &str, patience: Duration) {
+        let deadline = Instant::now() + patience;
         while !self.metrics.export().lines().any(|found| found == line) {
             assert!(
                 Instant::now() < deadline,
@@ -116,8 +141,16 @@ impl Platform {
         caller: &Phone,
         callee: &mut Phone,
     ) -> (crate::PhoneCall, crate::PhoneCall) {
-        let user = callee.user().to_string();
-        let (called, answered) = tokio::join!(caller.call(&user), callee.answer());
-        (called.expect("the call was refused"), answered)
+        conversation(caller, callee).await
     }
+}
+
+/// Two phones in conversation.
+pub async fn conversation(
+    caller: &Phone,
+    callee: &mut Phone,
+) -> (crate::PhoneCall, crate::PhoneCall) {
+    let user = callee.user().to_string();
+    let (called, answered) = tokio::join!(caller.call(&user), callee.answer());
+    (called.expect("the call was refused"), answered)
 }

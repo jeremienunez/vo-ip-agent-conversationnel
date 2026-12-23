@@ -5,27 +5,33 @@
 //! | `udp`     | One datagram, one message         |
 //! | `stream`  | TCP and TLS connections           |
 //! | `framing` | Find the messages in a TCP stream |
+//! | `places`  | How many connections, and whose   |
+//! | `pace`    | How many messages of strangers    |
 //! | `tls`     | Certificates                      |
 
 mod framing;
+mod pace;
+mod places;
 mod stream;
 mod tls;
 mod udp;
 
 use std::fmt;
 use std::io;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 
 use dashmap::DashMap;
 use thiserror::Error;
 use tokio::net::{TcpListener, UdpSocket};
-use tokio::sync::{mpsc, Semaphore};
+use tokio::sync::mpsc;
 use tokio_rustls::rustls;
 use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
 use crate::message::{Message, Params, Via};
+use pace::Pace;
+use places::Places;
 
 pub use tls::{server_config, trusting_client_config, TlsError};
 
@@ -34,6 +40,8 @@ pub use tls::{server_config, trusting_client_config, TlsError};
 const BACKLOG: usize = 4096;
 /// Connections accepted at the same time.
 const MAX_CONNECTIONS: usize = 8192;
+/// And from the same address. The phones of an office often share one.
+const MAX_CONNECTIONS_PER_SOURCE: usize = 1024;
 
 /// Ports tried when any will do: one that is free for UDP can be taken for
 /// TCP.
@@ -138,7 +146,8 @@ struct Shared {
     udp: UdpSocket,
     /// Queue of the messages to write on each open connection.
     connections: DashMap<Peer, mpsc::Sender<Arc<[u8]>>>,
-    slots: Arc<Semaphore>,
+    places: Arc<Places>,
+    pace: Pace,
     received: mpsc::Sender<Received>,
     tls_client: Option<Arc<rustls::ClientConfig>>,
     advertised: SocketAddr,
@@ -150,6 +159,7 @@ impl Transport {
     /// Open the sockets. The messages arrive in the returned channel.
     pub async fn bind(config: TransportConfig) -> io::Result<(Self, mpsc::Receiver<Received>)> {
         let (udp, tcp) = bind_both(config.bind).await?;
+        udp::enlarge_buffer(&udp);
         let port = udp.local_addr()?.port();
         let tls = match config.tls {
             Some(tls) => Some((TcpListener::bind(tls.bind).await?, tls.server)),
@@ -167,7 +177,8 @@ impl Transport {
         let shared = Arc::new(Shared {
             udp,
             connections: DashMap::new(),
-            slots: Arc::new(Semaphore::new(MAX_CONNECTIONS)),
+            places: Places::new(MAX_CONNECTIONS, MAX_CONNECTIONS_PER_SOURCE),
+            pace: Pace::new(),
             received: received_tx,
             tls_client: config.tls_client,
             advertised: SocketAddr::new(config.advertised_ip, port),
@@ -206,6 +217,7 @@ impl Transport {
 
     /// Send a request, opening a connection if there is none.
     pub async fn send(&self, peer: Peer, data: &Arc<[u8]>) -> Result<(), TransportError> {
+        self.welcome(peer);
         match self.reply(peer, data).await {
             Err(TransportError::NotConnected(_)) => {
                 stream::connect(&self.shared, peer).await?;
@@ -234,6 +246,12 @@ impl Transport {
                 mpsc::error::TrySendError::Full(_) => TransportError::Congested(peer),
                 mpsc::error::TrySendError::Closed(_) => TransportError::NotConnected(peer),
             })
+    }
+
+    /// Never ignore what comes from the address of `peer`: someone there proved
+    /// who they are.
+    pub fn welcome(&self, peer: Peer) {
+        self.shared.pace.welcome(peer.address.ip());
     }
 
     /// Resolves once [`Self::stop`] was called.
@@ -274,5 +292,13 @@ impl Shared {
                 debug!(%peer, %error, "message refused");
                 error.reply.map(|reply| reply.to_bytes())
             })
+    }
+}
+
+/// An IPv6 subscriber owns a whole /64: changing address inside it is free.
+fn network(address: IpAddr) -> IpAddr {
+    match address.to_canonical() {
+        IpAddr::V6(ip) => Ipv6Addr::from_bits(ip.to_bits() & !u128::from(u64::MAX)).into(),
+        ip => ip,
     }
 }

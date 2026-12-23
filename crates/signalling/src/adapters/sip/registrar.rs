@@ -61,7 +61,11 @@ impl Registrar {
 
     pub async fn receive(&self, transaction: &Arc<ServerTransaction>) {
         let (response, result) = self.decide(transaction).await;
-        transaction.respond(response).await;
+        if response.status.is_success() {
+            transaction.respond(response).await;
+        } else {
+            transaction.dismiss(response).await;
+        }
         if let Some(result) = result {
             self.results.with_label_values(&[result]).inc();
         }
@@ -89,6 +93,7 @@ impl Registrar {
             }
             Identity::Unavailable => return refuse(StatusCode::SERVICE_UNAVAILABLE, "error"),
         };
+        transaction.welcome_sender();
 
         // A subscriber may only register phones for their own address.
         let Some(address) = request.to().ok().and_then(|to| subscriber(&to.uri)) else {

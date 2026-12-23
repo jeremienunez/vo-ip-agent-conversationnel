@@ -9,10 +9,13 @@
 | `crates/media/tests/` | Le relais audio, sur de vrais ports | – |
 | `crates/core/tests/` | Les règles, avec de faux téléphones et une horloge accélérée | – |
 | `features/` | Ce que fait le service, en scénarios lisibles par tous, joués par `crates/signalling/tests/behaviour/` | – |
-| `crates/signalling/tests/` | Le serveur complet : appels, transferts, chiffrement, enregistrements, attaques, interface de contrôle, programme | – |
+| `crates/signalling/tests/` | Le serveur complet : appels, transferts, chiffrement, enregistrements, interface de contrôle, programme | – |
+| `crates/signalling/tests/attacks.rs` | Mots de passe devinés, enregistrements rejoués, inondations, étrangers qui s'en prennent à un appel | – |
+| `crates/signalling/tests/concurrency.rs` | Tout le monde agit en même temps | – |
+| `crates/signalling/tests/hostile_*.rs` | Des messages abîmés, lus par le code puis envoyés au serveur | – |
 | `crates/signalling/tests/events.rs` | Les événements publiés | NATS |
 | `crates/signalling/tests/sipp.rs` | Appels avec SIPp, une pile SIP indépendante, en UDP, TCP et TLS ; 1 000 appels à 100 par seconde | `sipp` |
-| `crates/api/tests/rest/` | L'API devant un vrai serveur : accès, appels, administration, programme | PostgreSQL pour deux tests |
+| `crates/api/tests/rest/` | L'API devant un vrai serveur : accès, appels, administration, attaques, simultanéité, programme | PostgreSQL pour ceux qui créent des utilisateurs |
 | `crates/common/tests/` | Stockage et bus d'événements | PostgreSQL, NATS |
 
 `crates/testkit` fournit le serveur et les téléphones de ces tests. Ils utilisent les mêmes piles que le serveur : une erreur commise des deux côtés leur échapperait. C'est la raison d'être des tests SIPp.
@@ -65,16 +68,42 @@ SIPp : paquet `sip-tester` sur Debian et Ubuntu, ou le programme publié sur [sa
 
 Les tests n'utilisent que l'interface de bouclage et des ports libres. Ils ajoutent des lignes aux noms uniques et ne suppriment rien d'autre : utiliser malgré tout une base dédiée.
 
+## Sécurité
+
+Trois sortes de tests cherchent à nuire au service :
+
+- **Des attaques connues**, une par test, dans les fichiers `attacks.rs` : deviner des mots de passe en parallèle, empêcher un abonné de se connecter, raccrocher l'appel de quelqu'un d'autre, occuper toutes les connexions, inonder le serveur.
+- **Des messages abîmés**, dans `hostile_messages.rs` : des messages valides coupés, répétés, mélangés ou truffés de nombres énormes. Aucun ne doit arrêter le code qui les lit, ni l'occuper longtemps : dans le programme livré, une seule panique coupe tous les appels.
+- **Les mêmes, envoyés au serveur** par des étrangers et par des abonnés malveillants, dans `hostile_network.rs`. Pendant ce temps, Alice et Bob doivent pouvoir s'appeler et s'entendre.
+
+Une seconde de messages abîmés par test suffit à la CI. `make fuzz SECONDS=600` cherche plus longtemps, avec une graine nouvelle à chaque fois. Un échec affiche la sienne : `make fuzz SEED=…` renvoie les mêmes messages.
+
+## Simultanéité
+
+Les bogues les plus discrets naissent quand deux choses se croisent. `concurrency.rs` provoque ces croisements, avec un décalage qui change à chaque essai : les deux raccrochent, l'appelant renonce pendant que l'autre décroche, les deux se mettent en attente, le serveur s'arrête au milieu des appels. `a_restless_crowd_leaves_nothing_behind` fait agir huit téléphones au hasard, puis vérifie qu'il ne reste ni appel ni port occupé, et que l'appel suivant fonctionne.
+
+Côté API, deux requêtes simultanées ne doivent jamais donner la même adresse à deux utilisateurs, ni laisser un téléphone sans propriétaire.
+
 ## Charge
 
-`make load CALLS=500 SECONDS=30` met 500 paires de téléphones en conversation et compte le son perdu.
+`make load` mesure ce qu'un serveur supporte, dans son propre programme et optimisé, comme en production. Les téléphones tournent à côté, sur la même machine.
+
+| `make load ONLY=…` | Question |
+|--------------------|----------|
+| `conversations` | Combien de conversations avant que le son en souffre ? |
+| `calls` | Combien d'appels commencés et finis chaque seconde ? |
+| `registrations` | Et si tous les téléphones revenaient en même temps ? |
+| `attack` | Les abonnés sont-ils servis pendant une inondation ? |
+| `endurance` | La mémoire cesse-t-elle de grandir ? |
+
+`SECONDS=600` prolonge la mesure. Les résultats dépendent de la machine et de ce qu'elle fait d'autre ; ceux du [README](../../README.md#capacity) en sont un exemple.
 
 ## Intégration continue
 
 | Fichier | Quand | Quoi |
 |---------|-------|------|
 | `ci.yml` | Chaque pull request, chaque changement de `main` | Format, Clippy, documentation ; tous les tests avec un seuil de couverture ; dépendances ; image Docker, démarrée et interrogée |
-| `security.yml` | Chaque lundi | Vulnérabilités connues des dépendances |
+| `weekly.yml` | Chaque lundi, ou à la demande | Vulnérabilités connues des dépendances ; deux minutes de messages abîmés par test ; dix minutes d'endurance |
 | `release.yml` | Chaque étiquette `v*.*.*` | Les vérifications de `ci.yml`, puis l'image et les notes de version |
 
 Le seuil de couverture est `MIN_COVERAGE`, dans le `Makefile`.

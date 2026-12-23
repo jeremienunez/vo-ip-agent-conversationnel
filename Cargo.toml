@@ -24,9 +24,12 @@ async-trait = "0.1"
 tokio = { version = "1.41", features = ["full"] }
 tokio-stream = { version = "0.1", features = ["net", "sync"] }
 tokio-util = "0.7"
+socket2 = "0.6"
 
 # HTTP and gRPC
 axum = "0.7"
+hyper = "1"
+hyper-util = { version = "0.1", features = ["server-graceful", "service", "tokio"] }
 prost = "0.13"
 prost-types = "0.13"
 protox = "0.8"      # Protobuf compiler in Rust: no system `protoc` needed

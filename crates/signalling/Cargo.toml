@@ -32,8 +32,14 @@ rustix = { workspace = true }
 [dev-dependencies]
 cucumber = { workspace = true }
 prost = { workspace = true }
+rand = { workspace = true }
 tower = { workspace = true, features = ["util"] }
 voip-testkit = { path = "../testkit" }
+
+# Measurements, with their own way to show the results.
+[[bench]]
+name = "load"
+harness = false
 
 [lints]
 workspace = true

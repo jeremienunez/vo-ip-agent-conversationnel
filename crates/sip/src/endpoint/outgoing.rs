@@ -84,12 +84,9 @@ async fn establish(
     };
     let mut ack = dialog.ack(number);
     core.transactions.prepare_ack(&mut ack, leg.peer().protocol);
-    transaction.acknowledge(&ack).await;
-    if leg.establish(dialog) {
-        leg.notify(LegEvent::Answered {
-            sdp: acceptance.sdp(),
-        });
-    } else {
+    // Before the ACK: once they receive it, they can hang up at any time.
+    let wanted = leg.establish(dialog, acceptance.sdp(), || transaction.acknowledge(&ack));
+    if !wanted.await {
         // The answer crossed our cancellation.
         debug!(leg = %leg.id(), "answered too late, hanging up");
         leg.hang_up().await;

@@ -1,6 +1,7 @@
 use std::time::Instant;
 
 use axum::extract::{MatchedPath, Request, State};
+use axum::http::Method;
 use axum::middleware::Next;
 use axum::response::Response;
 
@@ -30,13 +31,23 @@ impl RequestMetrics {
     }
 }
 
+/// A client may invent methods, and each value creates a time series.
+fn method_label(method: &Method) -> &'static str {
+    match *method {
+        Method::GET => "GET",
+        Method::POST => "POST",
+        Method::DELETE => "DELETE",
+        _ => "other",
+    }
+}
+
 /// Middleware that measures every request.
 pub async fn measure(
     State(metrics): State<RequestMetrics>,
     request: Request,
     next: Next,
 ) -> Response {
-    let method = request.method().to_string();
+    let method = method_label(request.method());
     // The template of the route, never the URL: identifiers would create one
     // time series per call.
     let route = request
@@ -47,11 +58,11 @@ pub async fn measure(
     let response = next.run(request).await;
     metrics
         .latency
-        .with_label_values(&[&method, &route])
+        .with_label_values(&[method, &route])
         .observe(started.elapsed().as_secs_f64());
     metrics
         .total
-        .with_label_values(&[method.as_str(), &route, response.status().as_str()])
+        .with_label_values(&[method, &route, response.status().as_str()])
         .inc();
     response
 }

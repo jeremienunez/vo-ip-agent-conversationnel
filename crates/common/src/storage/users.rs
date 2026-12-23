@@ -9,6 +9,8 @@ use super::{constraint_error, found, one_of, Storage};
 use crate::errors::{Result, VoipError};
 use crate::paging::PageRequest;
 
+const MAX_NAME_LENGTH: usize = 200;
+
 /// A person allowed to use the platform.
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct User {
@@ -36,8 +38,15 @@ pub struct NewUser {
 impl Storage {
     pub async fn create_user(&self, new: NewUser) -> Result<User> {
         let email = new.email.trim();
-        if email.len() > 254 || !email.contains('@') {
+        let is_out_of_place = |c: char| c.is_whitespace() || c.is_control();
+        if email.len() > 254 || !email.contains('@') || email.contains(is_out_of_place) {
             return Err(VoipError::Validation("email is invalid".into()));
+        }
+        let name = new.display_name.as_deref().unwrap_or_default();
+        if name.chars().count() > MAX_NAME_LENGTH || name.contains(char::is_control) {
+            return Err(VoipError::Validation(format!(
+                "display_name must have at most {MAX_NAME_LENGTH} characters, on one line"
+            )));
         }
         let role = one_of("role", new.role, "agent", &["admin", "agent"])?;
         sqlx::query_as(
