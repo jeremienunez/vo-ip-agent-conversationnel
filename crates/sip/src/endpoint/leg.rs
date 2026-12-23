@@ -1,5 +1,6 @@
 //! One side of a call, from the first ring to the hang-up.
 
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -196,26 +197,28 @@ impl CallLeg {
     // ----- During the call -----
 
     /// Propose another session description, and return the one of the other
-    /// party.
+    /// party. Refused when they propose one themselves: theirs comes first.
     pub async fn offer(&self, sdp: &str) -> Result<Option<String>, LegError> {
+        const BUSY: LegError = LegError::Refused(StatusCode::REQUEST_PENDING);
         let _guard = self.inner.offering.lock().await;
-        if self.inner.offer_received.lock().is_some() {
-            // Their own change comes first.
-            return Err(LegError::Refused(StatusCode::REQUEST_PENDING));
-        }
-        for _ in 1..OFFER_ATTEMPTS {
+        for attempt in 1..=OFFER_ATTEMPTS {
+            if self.inner.offer_received.lock().is_some() {
+                break;
+            }
             self.inner.offer_pending.store(true, Ordering::SeqCst);
             let result = self.offer_once(sdp).await;
             self.inner.offer_pending.store(false, Ordering::SeqCst);
-            if result != Err(LegError::Refused(StatusCode::REQUEST_PENDING)) {
+            if result != Err(BUSY) {
                 return result;
             }
-            // Both sides changed the media at once: let one of them finish
-            // (RFC 3261 §14.1).
-            let delay = rand::thread_rng().gen_range(100..1500);
-            sleep(Duration::from_millis(delay)).await;
+            if attempt < OFFER_ATTEMPTS {
+                // Both sides changed the media at once: let one of them finish
+                // (RFC 3261 §14.1).
+                let delay = rand::thread_rng().gen_range(100..1500);
+                sleep(Duration::from_millis(delay)).await;
+            }
         }
-        self.offer_once(sdp).await
+        Err(BUSY)
     }
 
     async fn offer_once(&self, sdp: &str) -> Result<Option<String>, LegError> {
@@ -311,12 +314,27 @@ impl CallLeg {
 
     /// End the leg, whatever its phase, and wait until the other party knows.
     pub async fn hang_up(&self) {
+        let leg = self.clone();
+        // In its own task: it goes to its end even if nobody waits for it.
+        let _ = tokio::spawn(async move { leg.leave().await }).await;
+    }
+
+    async fn leave(&self) {
         enum Farewell {
             Refuse,
             Cancel(Option<Box<InviteHandle>>),
             Bye(Request),
             Nothing,
         }
+        // They may not know yet that we answered (RFC 3261 §15).
+        let accepted = match &*self.inner.phase.lock() {
+            Phase::Talking { accepted, .. } => accepted.clone(),
+            _ => None,
+        };
+        if let Some(accepted) = accepted {
+            accepted.acknowledged().await;
+        }
+        let turn = self.inner.sending.lock().await;
         let farewell = {
             let mut phase = self.inner.phase.lock();
             match &mut *phase {
@@ -339,7 +357,9 @@ impl CallLeg {
             Farewell::Cancel(Some(handle)) => handle.cancel(),
             Farewell::Bye(bye) => {
                 self.forget();
-                let transaction = self.start(bye);
+                let mut transaction = self.start(bye);
+                transaction.left().await;
+                drop(turn);
                 if let Err(error) = transaction.final_response().await {
                     debug!(%error, "hang-up not confirmed");
                 }
@@ -374,8 +394,7 @@ impl CallLeg {
         }
         match transaction.request.method {
             Method::Bye => {
-                *self.inner.phase.lock() = Phase::Over;
-                self.forget();
+                self.finish_talking();
                 transaction.reply(StatusCode::OK).await;
                 self.notify(LegEvent::Ended {
                     status: None,
@@ -412,6 +431,19 @@ impl CallLeg {
                     .with_header(headers::ALLOW, Method::ALLOWED);
                 transaction.respond(refusal).await;
             }
+        }
+    }
+
+    /// They hung up. If they did not acknowledge our answer, it is too late.
+    fn finish_talking(&self) {
+        let phase = std::mem::replace(&mut *self.inner.phase.lock(), Phase::Over);
+        self.forget();
+        if let Phase::Talking {
+            accepted: Some(accepted),
+            ..
+        } = phase
+        {
+            accepted.acknowledge();
         }
     }
 
@@ -499,21 +531,35 @@ impl CallLeg {
         )
     }
 
-    /// The call was answered. Returns `false` if it had been given up: the
-    /// dialog then only serves to hang up.
-    pub(super) fn establish(&self, dialog: Dialog) -> bool {
-        let mut phase = self.inner.phase.lock();
-        let wanted = matches!(
-            &*phase,
-            Phase::Calling {
-                cancelled: false,
-                ..
-            }
-        );
-        *phase = Phase::Talking {
-            dialog: Box::new(dialog),
-            accepted: None,
+    /// The call was answered, which `acknowledge` confirms: nothing else leaves
+    /// before. Returns `false` if it had been given up: the dialog then only
+    /// serves to hang up.
+    pub(super) async fn establish<F: Future<Output = ()>>(
+        &self,
+        dialog: Dialog,
+        sdp: Option<String>,
+        acknowledge: impl FnOnce() -> F,
+    ) -> bool {
+        let _turn = self.inner.sending.lock().await;
+        let wanted = {
+            let mut phase = self.inner.phase.lock();
+            let wanted = matches!(
+                &*phase,
+                Phase::Calling {
+                    cancelled: false,
+                    ..
+                }
+            );
+            *phase = Phase::Talking {
+                dialog: Box::new(dialog),
+                accepted: None,
+            };
+            wanted
         };
+        if wanted {
+            self.notify(LegEvent::Answered { sdp });
+        }
+        acknowledge().await;
         wanted
     }
 

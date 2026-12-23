@@ -19,6 +19,8 @@ use crate::ports::{
 use crate::usecases::PhoneBook;
 use crate::CoreError;
 
+/// Why the calls end when the service stops.
+const STOPPING: &str = "service stopping";
 /// Time left to a phone to acknowledge the end of a call.
 const HANG_UP_GRACE: Duration = Duration::from_secs(2);
 
@@ -278,7 +280,7 @@ impl CallService {
         let calls: Vec<Uuid> = self.live.iter().map(|call| *call.key()).collect();
         info!(calls = calls.len(), "hanging up the live calls");
         for id in calls {
-            let _ = self.end(id, "service stopping");
+            let _ = self.end(id, STOPPING);
         }
         let finished = async {
             while !self.live.is_empty() {
@@ -302,6 +304,10 @@ impl CallService {
         };
         self.live.insert(id, live);
         self.registry.start(call);
+        if self.is_closing() {
+            // Too late to be among those that `shut_down` hangs up.
+            let _ = self.end(id, STOPPING);
+        }
         CallTask {
             id,
             events_tx,

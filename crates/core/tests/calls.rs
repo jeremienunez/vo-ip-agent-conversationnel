@@ -297,3 +297,12 @@ async fn stopping_hangs_up_everyone_and_refuses_the_rest() {
     let refused = world.calls.place(address("alice"), address("bob")).await;
     assert_eq!(refused, Err(CoreError::Stopping));
 }
+
+/// Nothing prevents a call from arriving just as the service starts to stop.
+#[tokio::test(start_paused = true)]
+async fn a_call_that_arrives_too_late_does_not_hold_the_stop() {
+    let world = World::new(&["bob"]);
+    world.calls.shut_down(Duration::from_secs(5)).await;
+    let late = world.dial("alice", "bob").await;
+    world.assert_over(late, Some(487), "service stopping");
+}
