@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use tokio::time::{self, MissedTickBehavior};
 
-use voip_common::Metrics;
+use voip_common::{Metrics, Result};
 use voip_core::usecases::{AttemptLimiter, PhoneBook};
 
 use crate::adapters::sip::IdentityCheck;
@@ -25,14 +25,14 @@ impl Housekeeping {
         attempts: Arc<AttemptLimiter>,
         identity: Arc<IdentityCheck>,
         metrics: &Metrics,
-    ) -> Self {
-        Self {
+    ) -> Result<Self> {
+        Ok(Self {
             phones,
             attempts,
             identity,
             registrations: metrics
-                .register_gauge("voip_registrations_active", "Phones currently registered"),
-        }
+                .register_gauge("voip_registrations_active", "Phones currently registered")?,
+        })
     }
 
     /// Work until `stop` resolves.

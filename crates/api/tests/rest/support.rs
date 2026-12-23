@@ -1,8 +1,5 @@
 //! The API in front of a signalling service, and a client to talk to it.
 
-// Each file of tests uses its own part of what is here.
-#![allow(dead_code)]
-
 use std::time::{Duration, Instant};
 
 use reqwest::{Client, Method, StatusCode};
@@ -40,7 +37,7 @@ impl Api {
         vars.extend(extra);
         let env = Env::from_pairs(vars);
         let config = ApiConfig::from_env(&env).unwrap();
-        let state = AppState::new(&config, storage, &Metrics::new()).unwrap();
+        let state = AppState::new(&config, storage, &Metrics::new().unwrap()).unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(serve(listener, state, std::future::pending()));

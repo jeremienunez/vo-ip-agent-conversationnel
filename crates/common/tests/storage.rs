@@ -7,8 +7,6 @@
 //! They only add rows with unique names, so they can share a database and run
 //! in parallel.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-
 use std::time::Duration;
 
 use time::OffsetDateTime;

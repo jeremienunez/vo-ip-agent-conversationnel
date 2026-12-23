@@ -1,4 +1,4 @@
-use voip_common::Metrics;
+use voip_common::{Metrics, Result};
 use voip_core::domain::{Call, LineQuality};
 use voip_core::ports::{CallEvent, Notice, Observer};
 
@@ -14,39 +14,39 @@ pub struct CallMetrics {
 }
 
 impl CallMetrics {
-    pub fn new(metrics: &Metrics) -> Self {
-        Self {
-            active: metrics.register_gauge("voip_calls_active_total", "Calls in progress"),
+    pub fn new(metrics: &Metrics) -> Result<Self> {
+        Ok(Self {
+            active: metrics.register_gauge("voip_calls_active_total", "Calls in progress")?,
             talking: metrics.register_gauge(
                 "voip_media_sessions_active",
                 "Calls whose audio goes through the relay",
-            ),
+            )?,
             total: metrics.register_counter_vec(
                 "voip_calls_total",
                 "Finished calls by outcome",
                 &["outcome"],
-            ),
+            )?,
             setup: metrics.register_histogram_with_buckets(
                 "voip_call_setup_duration_seconds",
                 "Time between the call request and the answer, ringing included",
                 &[0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 20.0, 30.0, 60.0],
-            ),
+            )?,
             duration: metrics.register_histogram_with_buckets(
                 "voip_call_duration_seconds",
                 "Conversation time of the answered calls",
                 &[1.0, 10.0, 30.0, 60.0, 180.0, 600.0, 1800.0, 3600.0],
-            ),
+            )?,
             loss: metrics.register_histogram_with_buckets(
                 "voip_rtp_packet_loss_ratio",
                 "Share of the audio packets lost, one observation per direction of a call",
                 &[0.0, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5],
-            ),
+            )?,
             jitter: metrics.register_histogram_with_buckets(
                 "voip_rtp_jitter_seconds",
                 "Jitter of the audio, one observation per direction of a call",
                 &[0.001, 0.005, 0.01, 0.02, 0.03, 0.05, 0.1, 0.2],
-            ),
-        }
+            )?,
+        })
     }
 
     fn finished(&self, call: &Call) {
@@ -100,8 +100,8 @@ mod tests {
 
     #[test]
     fn calls_are_counted_by_outcome_and_measured() {
-        let metrics = Metrics::new();
-        let observer = CallMetrics::new(&metrics);
+        let metrics = Metrics::new().unwrap();
+        let observer = CallMetrics::new(&metrics).unwrap();
         let address = |user| Address::new(user, "pbx");
         let mut call = Call::new(
             Uuid::nil(),

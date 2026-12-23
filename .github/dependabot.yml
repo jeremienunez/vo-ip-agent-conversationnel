@@ -5,6 +5,9 @@ updates:
     directory: /
     schedule: { interval: monthly }
     groups:
+      # These crates only build together when they change version together.
+      telemetry: { patterns: ["opentelemetry*", "tracing-opentelemetry"] }
+      grpc: { patterns: ["tonic*", "prost*", "protox"] }
       crates: { patterns: ["*"], update-types: [minor, patch] }
   - package-ecosystem: github-actions
     directory: /
@@ -14,3 +17,6 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: monthly }
+    ignore:
+      # Changed by hand, together with rust-toolchain.toml.
+      - dependency-name: rust

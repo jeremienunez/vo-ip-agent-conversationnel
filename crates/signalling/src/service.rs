@@ -67,7 +67,7 @@ impl SignallingService {
         let node = sip_addr.to_string();
         close_interrupted_calls(context, &node).await?;
         let notices = Arc::new(Broadcast::default());
-        let (observers, records) = observers(context, node, Arc::clone(&notices));
+        let (observers, records) = observers(context, node, Arc::clone(&notices))?;
 
         // The rules, plugged into the real world.
         if config.accounts.is_empty() && context.storage.is_none() {
@@ -118,7 +118,7 @@ impl SignallingService {
             home.clone(),
             config.max_expires,
             metrics,
-        );
+        )?;
         let sip_server = SipServer::new(
             registrar,
             Arc::clone(&identity),
@@ -134,7 +134,7 @@ impl SignallingService {
             service_name: context.info.name.clone(),
             started_at: context.info.started_at,
         };
-        let housekeeping = Housekeeping::new(phones, attempts, identity, metrics);
+        let housekeeping = Housekeeping::new(phones, attempts, identity, metrics)?;
 
         let (stop, stopping) = watch::channel(false);
         let grpc = tonic::transport::Server::builder()
@@ -288,26 +288,27 @@ fn observers(
     context: &ServiceContext,
     node: String,
     notices: Arc<Broadcast>,
-) -> (Arc<dyn Observer>, Records) {
+) -> Result<(Arc<dyn Observer>, Records)> {
     let records = Records {
         journal: context
             .storage
             .clone()
-            .map(|storage| Arc::new(CallJournal::new(storage, node, &context.metrics))),
+            .map(|storage| CallJournal::new(storage, node, &context.metrics).map(Arc::new))
+            .transpose()?,
         publisher: context
             .events
             .clone()
             .map(|events| Arc::new(EventPublisher::new(events, context.info.name.clone()))),
     };
     let mut observers: Vec<Arc<dyn Observer>> =
-        vec![Arc::new(CallMetrics::new(&context.metrics)), notices];
+        vec![Arc::new(CallMetrics::new(&context.metrics)?), notices];
     if let Some(journal) = &records.journal {
         observers.push(Arc::clone(journal) as _);
     }
     if let Some(publisher) = &records.publisher {
         observers.push(Arc::clone(publisher) as _);
     }
-    (Arc::new(Observers(observers)), records)
+    Ok((Arc::new(Observers(observers)), records))
 }
 
 async fn bind(variable: &str, addr: SocketAddr) -> Result<TcpListener> {

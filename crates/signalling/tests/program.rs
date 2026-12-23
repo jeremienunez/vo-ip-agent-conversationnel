@@ -1,7 +1,5 @@
 //! The program itself: settings, probes, orderly stop.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
 use voip_testkit::raw::{authorization, RawPhone};
 use voip_testkit::{free_address, isolated, Program, DOMAIN};
 

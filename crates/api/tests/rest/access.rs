@@ -1,12 +1,8 @@
 //! Who may use the API, and which API the signalling service obeys.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
-mod support;
-
 use reqwest::{Method, StatusCode};
 
-use support::{token, Api};
+use crate::support::{token, Api};
 use voip_api::auth::Role;
 use voip_testkit::Platform;
 

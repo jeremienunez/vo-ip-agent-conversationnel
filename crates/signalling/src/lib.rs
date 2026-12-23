@@ -18,6 +18,9 @@
 //! | `open_files`   | Room for the sockets of many calls                      |
 //! | `housekeeping` | What must be done every few seconds                     |
 
+// A service that carries calls does not stop on an error.
+#![warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 pub mod adapters;
 pub mod config;
 mod housekeeping;

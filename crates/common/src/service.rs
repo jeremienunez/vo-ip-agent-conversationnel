@@ -67,7 +67,7 @@ pub async fn init_service(config: &ServiceConfig) -> Result<ServiceContext> {
     );
     Ok(ServiceContext {
         info,
-        metrics: Metrics::new(),
+        metrics: Metrics::new()?,
         events,
         storage,
     })

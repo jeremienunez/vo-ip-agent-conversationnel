@@ -1,9 +1,5 @@
 //! Life of a call between two endpoints, over each transport.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
-mod support;
-
-use support::{answered, phones, talk, ANSWER, OFFER};
+use crate::support::{answered, phones, talk, ANSWER, OFFER};
 use voip_sip::endpoint::LegError;
 use voip_sip::{LegEvent, Protocol, StatusCode};
 

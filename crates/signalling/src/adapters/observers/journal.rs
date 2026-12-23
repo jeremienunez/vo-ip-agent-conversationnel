@@ -5,7 +5,7 @@ use tokio::time::sleep;
 use tracing::{error, warn};
 
 use voip_common::storage::CallRecord;
-use voip_common::{Metrics, Storage};
+use voip_common::{Metrics, Result, Storage};
 use voip_core::domain::{Call, CallOrigin};
 use voip_core::ports::{CallEvent, Notice, Observer};
 
@@ -21,11 +21,11 @@ pub struct CallJournal {
 }
 
 impl CallJournal {
-    pub fn new(storage: Storage, node: String, metrics: &Metrics) -> Self {
+    pub fn new(storage: Storage, node: String, metrics: &Metrics) -> Result<Self> {
         let lost = metrics.register_counter(
             "voip_call_journal_errors_total",
             "Call records that could not be written to the database",
-        );
+        )?;
         // One after the other: the states of a call must be written in order.
         let backlog = Backlog::new(|mut records: UnboundedReceiver<CallRecord>| async move {
             while let Some(record) = records.recv().await {
@@ -34,7 +34,7 @@ impl CallJournal {
                 }
             }
         });
-        Self { node, backlog }
+        Ok(Self { node, backlog })
     }
 
     /// Wait until everything is written, at most `limit`.

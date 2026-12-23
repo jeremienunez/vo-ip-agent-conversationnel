@@ -1,7 +1,5 @@
 //! Who may register, and call.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
 use voip_testkit::{PhoneSettings, Platform, Protocol};
 
 #[tokio::test(flavor = "multi_thread")]

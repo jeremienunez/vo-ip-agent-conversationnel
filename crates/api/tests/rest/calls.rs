@@ -1,13 +1,9 @@
 //! Calls started, followed, transferred and ended through the API.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
-mod support;
-
 use reqwest::StatusCode;
 use serde_json::json;
 
-use support::{token, wait_for_state, Api};
+use crate::support::{token, wait_for_state, Api};
 use voip_api::auth::Role;
 use voip_testkit::{Platform, DOMAIN};
 

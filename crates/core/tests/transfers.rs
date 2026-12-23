@@ -1,7 +1,5 @@
 //! One party leaves their place to someone else.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
 mod support;
 
 use std::time::Duration;

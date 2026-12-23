@@ -34,6 +34,9 @@ pub enum VoipError {
     #[error("NATS error: {0}")]
     Nats(Box<dyn std::error::Error + Send + Sync>),
 
+    #[error("Metrics error: {0}")]
+    Metrics(#[from] prometheus::Error),
+
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 
@@ -117,6 +120,7 @@ impl VoipError {
             Self::Database(_) => "DATABASE_ERROR",
             Self::Grpc(_) => "GRPC_ERROR",
             Self::Nats(_) => "NATS_ERROR",
+            Self::Metrics(_) => "METRICS_ERROR",
             Self::Io(_) => "IO_ERROR",
             Self::NotFound(_) => "NOT_FOUND",
             Self::AlreadyExists(_) => "ALREADY_EXISTS",

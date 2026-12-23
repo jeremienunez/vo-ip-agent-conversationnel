@@ -1,13 +1,9 @@
 //! What happens when messages are lost, repeated or make no sense. The other
 //! side is a bare socket, so that it can misbehave.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
-mod support;
-
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use support::{phones, soon, Phone, ANSWER, OFFER};
+use crate::support::{phones, soon, Phone, ANSWER, OFFER};
 use tokio::net::{TcpListener, UdpSocket};
 use tokio::time::timeout;
 use voip_sip::transport::{Transport, TransportConfig};

@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use crate::Result;
+
 /// Metrics collector. All metric names are prefixed with `voip_` by callers.
 #[derive(Clone)]
 pub struct Metrics {
@@ -9,25 +11,19 @@ pub struct Metrics {
 impl Metrics {
     /// Create a collector that already exposes the process metrics
     /// (`voip_process_resident_memory_bytes`, CPU, open file descriptors…).
-    #[allow(clippy::expect_used)] // the registry is empty
-    pub fn new() -> Self {
+    pub fn new() -> Result<Self> {
         let registry = prometheus::Registry::new();
         #[cfg(target_os = "linux")]
-        registry
-            .register(Box::new(
-                prometheus::process_collector::ProcessCollector::new(
-                    std::process::id() as i32,
-                    "voip",
-                ),
-            ))
-            .expect("process metrics are registered once");
-        Self {
+        registry.register(Box::new(
+            prometheus::process_collector::ProcessCollector::new(std::process::id() as i32, "voip"),
+        ))?;
+        Ok(Self {
             registry: Arc::new(registry),
-        }
+        })
     }
 
     /// Register a counter
-    pub fn register_counter(&self, name: &str, help: &str) -> prometheus::Counter {
+    pub fn register_counter(&self, name: &str, help: &str) -> Result<prometheus::Counter> {
         self.register(prometheus::Counter::new(name, help))
     }
 
@@ -37,7 +33,7 @@ impl Metrics {
         name: &str,
         help: &str,
         labels: &[&str],
-    ) -> prometheus::CounterVec {
+    ) -> Result<prometheus::CounterVec> {
         self.register(prometheus::CounterVec::new(
             prometheus::Opts::new(name, help),
             labels,
@@ -45,7 +41,7 @@ impl Metrics {
     }
 
     /// Register a gauge
-    pub fn register_gauge(&self, name: &str, help: &str) -> prometheus::Gauge {
+    pub fn register_gauge(&self, name: &str, help: &str) -> Result<prometheus::Gauge> {
         self.register(prometheus::Gauge::new(name, help))
     }
 
@@ -55,7 +51,7 @@ impl Metrics {
         name: &str,
         help: &str,
         buckets: &[f64],
-    ) -> prometheus::Histogram {
+    ) -> Result<prometheus::Histogram> {
         self.register(prometheus::Histogram::with_opts(
             prometheus::HistogramOpts::new(name, help).buckets(buckets.to_vec()),
         ))
@@ -67,7 +63,7 @@ impl Metrics {
         name: &str,
         help: &str,
         labels: &[&str],
-    ) -> prometheus::HistogramVec {
+    ) -> Result<prometheus::HistogramVec> {
         self.register(prometheus::HistogramVec::new(
             prometheus::HistogramOpts::new(name, help),
             labels,
@@ -76,16 +72,13 @@ impl Metrics {
 
     /// Names and labels are constants of the code: a failure here is a
     /// programming error, found the first time the service starts.
-    #[allow(clippy::expect_used)]
-    fn register<C>(&self, collector: prometheus::Result<C>) -> C
+    fn register<C>(&self, collector: prometheus::Result<C>) -> Result<C>
     where
         C: prometheus::core::Collector + Clone + 'static,
     {
-        let collector = collector.expect("metric definition is valid");
-        self.registry
-            .register(Box::new(collector.clone()))
-            .expect("metric is registered once");
-        collector
+        let collector = collector?;
+        self.registry.register(Box::new(collector.clone()))?;
+        Ok(collector)
     }
 
     /// Export metrics in the Prometheus text format
@@ -99,27 +92,31 @@ impl Metrics {
     }
 }
 
-impl Default for Metrics {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn registered_metrics_are_exported() {
-        let metrics = Metrics::new();
-        metrics.register_counter("test_counter", "Test").inc();
+        let metrics = Metrics::new().unwrap();
+        let counter = metrics.register_counter("test_counter", "Test").unwrap();
+        counter.inc();
         assert!(metrics.export().contains("test_counter 1"));
+    }
+
+    #[test]
+    fn a_name_is_only_used_once_and_must_be_valid() {
+        let metrics = Metrics::new().unwrap();
+        assert!(metrics.register_gauge("phones", "Test").is_ok());
+        assert!(metrics.register_gauge("phones", "Test").is_err());
+        assert!(metrics.register_gauge("not a name", "Test").is_err());
     }
 
     #[cfg(target_os = "linux")]
     #[test]
     fn process_memory_is_exported() {
         assert!(Metrics::new()
+            .unwrap()
             .export()
             .contains("voip_process_resident_memory_bytes"));
     }

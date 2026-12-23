@@ -12,9 +12,6 @@
 //! | `raw`         | REGISTER requests written by hand                       |
 //! | `certificate` | Certificate of the service, for the calls over TLS      |
 
-// A test that cannot go on must stop where it is.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
 mod audio;
 mod call;
 mod certificate;

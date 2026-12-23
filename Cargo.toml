@@ -82,12 +82,11 @@ tempfile = "3.14"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+# `qnx`: named by the macros of cucumber, unknown to this compiler.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("qnx"))'] }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
-unwrap_used = "warn"
-expect_used = "warn"
-panic = "warn"
 todo = "warn"
 unimplemented = "warn"
 

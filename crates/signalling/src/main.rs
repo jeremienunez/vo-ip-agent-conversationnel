@@ -1,5 +1,8 @@
 //! Command-line entry point of the signalling service.
 
+// A service that carries calls does not stop on an error.
+#![warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use voip_common::{
     init_service, init_telemetry, shutdown_signal, ConsulRegistration, Env, Result, ServiceConfig,
     ServiceEndpoint, VoipError,

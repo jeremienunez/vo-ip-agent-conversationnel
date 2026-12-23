@@ -1,7 +1,5 @@
 //! Calls over TLS and encrypted audio (SRTP).
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
 use voip_testkit::{assert_they_talk, PhoneSettings, Platform, Protocol};
 
 fn over(protocol: Protocol, user: &str) -> PhoneSettings {

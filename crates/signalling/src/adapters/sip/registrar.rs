@@ -4,7 +4,7 @@ use std::time::Duration;
 use time::OffsetDateTime;
 use tracing::{info, warn};
 
-use voip_common::Metrics;
+use voip_common::{Metrics, Result};
 use voip_core::domain::{HomeDomain, Phone};
 use voip_core::usecases::PhoneBook;
 use voip_sip::message::{headers, NameAddr};
@@ -45,8 +45,8 @@ impl Registrar {
         home: HomeDomain,
         max_expires: u32,
         metrics: &Metrics,
-    ) -> Self {
-        Self {
+    ) -> Result<Self> {
+        Ok(Self {
             identity,
             phones,
             home,
@@ -55,8 +55,8 @@ impl Registrar {
                 "voip_registration_total",
                 "REGISTER requests by result (authentication challenges excluded)",
                 &["result"],
-            ),
-        }
+            )?,
+        })
     }
 
     pub async fn receive(&self, transaction: &Arc<ServerTransaction>) {

@@ -1,7 +1,5 @@
 //! Life of a call, seen from the two phones.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
 mod support;
 
 use std::time::Duration;

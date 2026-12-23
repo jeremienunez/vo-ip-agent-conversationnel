@@ -7,10 +7,6 @@
 //! | `steps/<name>.rs`         | What each sentence of that file does        |
 //! | `switchboard`             | What a scenario remembers between sentences |
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-// Of the macros that collect the steps.
-#![allow(unexpected_cfgs)]
-
 mod steps;
 mod switchboard;
 

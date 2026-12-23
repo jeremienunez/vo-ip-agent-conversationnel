@@ -5,8 +5,6 @@
 //!     cargo test -p voip-common -- --include-ignored
 //! ```
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-
 use std::time::Duration;
 
 use prost::Message;
