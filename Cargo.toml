@@ -47,7 +47,7 @@ sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls-ring", "pos
 # Cryptographic primitives. The protocols built on them (Digest, SRTP, JWT) are
 # ours; the primitives themselves are better left to reviewed code.
 aes = "0.8"
-base64 = "0.22"
+base64 = "0.23"
 ctr = "0.9"
 hmac = "0.12"
 md-5 = "0.10"

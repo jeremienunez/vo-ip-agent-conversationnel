@@ -4008,7 +4008,7 @@ name = "voip-api"
 version = "0.2.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "hmac 0.12.1",
  "hyper",
  "hyper-util",
@@ -4077,7 +4077,7 @@ name = "voip-media"
 version = "0.2.0"
 dependencies = [
  "aes",
- "base64 0.22.1",
+ "base64 0.23.1",
  "ctr",
  "hmac 0.12.1",
  "parking_lot",
