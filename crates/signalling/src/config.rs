@@ -1,19 +1,58 @@
 //! Settings of the signalling service.
 
 use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
+use std::str::FromStr;
 use std::time::Duration;
 
 use voip_common::storage::validate_sip_username;
 use voip_common::{Env, Result, ServiceToken, VoipError};
+use voip_core::domain::HomeDomain;
+
+/// When the audio is encrypted (SRTP). Phones that ask for it always get it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MediaEncryption {
+    /// Offered to the phones connected over TLS.
+    #[default]
+    Auto,
+    /// Only for the phones that ask for it.
+    OnRequest,
+    /// Calls that cannot be encrypted are refused.
+    Required,
+}
+
+impl FromStr for MediaEncryption {
+    type Err = &'static str;
+
+    fn from_str(value: &str) -> std::result::Result<Self, Self::Err> {
+        match value {
+            "auto" => Ok(Self::Auto),
+            "on_request" => Ok(Self::OnRequest),
+            "required" => Ok(Self::Required),
+            _ => Err("expected auto, on_request or required"),
+        }
+    }
+}
+
+/// Listener for the phones that encrypt their SIP messages.
+#[derive(Debug, Clone)]
+pub struct TlsSettings {
+    pub bind_addr: SocketAddr,
+    /// PEM files.
+    pub certificate: PathBuf,
+    pub key: PathBuf,
+}
 
 /// SIP, RTP and administration settings. `Debug` is not derived: the static
 /// accounts carry passwords.
 #[derive(Clone)]
 pub struct SipConfig {
-    /// UDP/TCP address of the SIP stack.
+    /// UDP and TCP address the phones talk to.
     pub bind_addr: SocketAddr,
+    /// Present when phones can use TLS.
+    pub tls: Option<TlsSettings>,
     /// Address written in SIP and SDP, reachable by the phones.
-    pub advertised_addr: SocketAddr,
+    pub advertised_ip: IpAddr,
     /// Domain of the subscribers, also used as Digest realm.
     pub domain: String,
     /// Other names under which phones may address this server.
@@ -21,6 +60,7 @@ pub struct SipConfig {
     /// UDP ports used for RTP, bounds included.
     pub rtp_port_min: u16,
     pub rtp_port_max: u16,
+    pub media_encryption: MediaEncryption,
     /// How long phones ring before the call is given up.
     pub ring_timeout: Duration,
     /// Calls are cut after this duration.
@@ -70,7 +110,8 @@ impl SipConfig {
 
         let config = Self {
             bind_addr,
-            advertised_addr: SocketAddr::new(advertised_ip, bind_addr.port()),
+            tls: tls_settings(env)?,
+            advertised_ip,
             domain: env
                 .get("SIP_DOMAIN")
                 .map(|domain| domain.to_ascii_lowercase())
@@ -82,6 +123,7 @@ impl SipConfig {
                 .collect(),
             rtp_port_min: env.parse_or("RTP_PORT_MIN", 16384)?,
             rtp_port_max: env.parse_or("RTP_PORT_MAX", 32767)?,
+            media_encryption: env.parse_or("MEDIA_ENCRYPTION", MediaEncryption::Auto)?,
             ring_timeout: seconds(env, "SIP_RING_TIMEOUT_SECS", 30)?,
             max_call_duration: seconds(env, "SIP_MAX_CALL_SECS", 4 * 3600)?,
             media_idle_timeout: seconds(env, "SIP_MEDIA_IDLE_TIMEOUT_SECS", 60)?,
@@ -126,17 +168,27 @@ impl SipConfig {
         Ok(())
     }
 
-    /// Whether `host` designates this server.
-    pub fn is_local_host(&self, host: &str) -> bool {
-        host.eq_ignore_ascii_case(&self.domain)
-            || self
-                .domain_aliases
-                .iter()
-                .any(|alias| host.eq_ignore_ascii_case(alias))
-            || host
-                .parse::<IpAddr>()
-                .is_ok_and(|ip| ip == self.advertised_addr.ip() || ip == self.bind_addr.ip())
+    /// Names under which phones call this server.
+    pub fn home(&self) -> HomeDomain {
+        let ips = [self.advertised_ip, self.bind_addr.ip()];
+        HomeDomain::new(&self.domain, &self.domain_aliases, &ips)
     }
+}
+
+fn tls_settings(env: &Env) -> Result<Option<TlsSettings>> {
+    let Some(bind_addr) = env.parse("SIP_TLS_BIND_ADDR")? else {
+        return Ok(None);
+    };
+    let file = |name: &str| {
+        env.get(name)
+            .map(PathBuf::from)
+            .ok_or_else(|| VoipError::Config(format!("{name} is required with SIP_TLS_BIND_ADDR")))
+    };
+    Ok(Some(TlsSettings {
+        bind_addr,
+        certificate: file("SIP_TLS_CERT_PATH")?,
+        key: file("SIP_TLS_KEY_PATH")?,
+    }))
 }
 
 fn seconds(env: &Env, name: &str, default: u64) -> Result<Duration> {
@@ -191,7 +243,7 @@ mod tests {
             ("SIP_ADVERTISED_IP", "192.0.2.10"),
         ])
         .unwrap();
-        assert_eq!(config.advertised_addr.to_string(), "192.0.2.10:5070");
+        assert_eq!(config.advertised_ip.to_string(), "192.0.2.10");
     }
 
     #[test]
@@ -205,16 +257,17 @@ mod tests {
 
     #[test]
     fn local_hosts_are_the_domain_its_aliases_and_the_ip() {
-        let config = config(&[
+        let home = config(&[
             ("SIP_DOMAIN", "PBX.example"),
             ("SIP_DOMAIN_ALIASES", "sip.example"),
             ("SIP_ADVERTISED_IP", "192.0.2.10"),
         ])
-        .unwrap();
+        .unwrap()
+        .home();
         for host in ["pbx.example", "Sip.Example", "192.0.2.10", "127.0.0.1"] {
-            assert!(config.is_local_host(host), "{host}");
+            assert!(home.owns(host), "{host}");
         }
-        assert!(!config.is_local_host("elsewhere.example"));
+        assert!(!home.owns("elsewhere.example"));
     }
 
     #[test]
@@ -226,6 +279,27 @@ mod tests {
         let message = error(&[("SIP_ACCOUNTS", "alice:ok,hunter2")]);
         assert!(message.contains("entry 2"), "{message}");
         assert!(!message.contains("hunter2"), "{message}");
+    }
+
+    #[test]
+    fn tls_needs_a_certificate_and_its_key() {
+        let bind = ("SIP_TLS_BIND_ADDR", "127.0.0.1:5061");
+        let certificate = ("SIP_TLS_CERT_PATH", "/tls/cert.pem");
+        let key = ("SIP_TLS_KEY_PATH", "/tls/key.pem");
+        assert!(error(&[bind, key]).contains("SIP_TLS_CERT_PATH"));
+        assert!(error(&[bind, certificate]).contains("SIP_TLS_KEY_PATH"));
+        assert!(config(&[bind, certificate, key]).unwrap().tls.is_some());
+        assert!(config(&[]).unwrap().tls.is_none());
+    }
+
+    #[test]
+    fn the_encryption_policy_is_one_of_three() {
+        let policy = |value| config(&[("MEDIA_ENCRYPTION", value)]);
+        assert_eq!(
+            policy("required").unwrap().media_encryption,
+            MediaEncryption::Required
+        );
+        assert!(error(&[("MEDIA_ENCRYPTION", "yes")]).contains("MEDIA_ENCRYPTION"));
     }
 
     #[test]

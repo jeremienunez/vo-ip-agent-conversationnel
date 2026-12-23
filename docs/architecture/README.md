@@ -1,12 +1,10 @@
-# Architecture Blueprint
+# Architecture
 
-Ce dossier rassemble les artefacts d'architecture pour la plateforme VoIP. Il est structuré comme suit :
-
-- `overview.md` : vision d'ensemble, composants, diagrammes de séquence.
-- `deployment.md` : topologies d'infrastructure, exposition réseau, flux inter-composants.
-- `data-model.md` : modèles de données et schémas de persistance.
-- `../api/openapi.yaml` : description de l'API REST.
-- `observability.md` : instrumentation, métriques clés, logs et traces.
-- `adr-*.md` : décisions d'architecture majeures (créées au fil du projet).
-
-Maintenir ces documents à jour à chaque décision structurante. Les diagrammes (PlantUML/Mermaid) doivent être versionnés dans `docs/architecture/diagrams/`.
+| Document | Contenu |
+|----------|---------|
+| [`overview.md`](overview.md) | Les services, le découpage du code, le déroulement d'un appel |
+| [`deployment.md`](deployment.md) | Ports, variables d'environnement, conseils de mise en service |
+| [`data-model.md`](data-model.md) | Tables PostgreSQL |
+| [`observability.md`](observability.md) | Journaux, métriques, traces, alertes |
+| [`../api/openapi.yaml`](../api/openapi.yaml) | API REST |
+| [`../decisions/`](../decisions/README.md) | Raisons des choix |

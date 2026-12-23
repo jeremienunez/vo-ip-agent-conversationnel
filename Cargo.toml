@@ -1,159 +1,102 @@
 [workspace]
 members = [
-    # Active crates
-    "crates/common",        # Shared types, proto definitions, utilities
-    "crates/api",           # HTTP API service
-    "crates/media",         # Media Relay
-    "crates/signalling",    # SIP Signaling
-    "crates/testkit",       # Softphones for the integration tests
+    "crates/sip",         # SIP stack
+    "crates/media",       # SDP, RTP, SRTP, audio relay
+    "crates/core",        # Rules of the telephone service
+    "crates/common",      # Settings, storage, events, telemetry, gRPC contracts
+    "crates/signalling",  # The SIP server (program)
+    "crates/api",         # The REST API (program)
+    "crates/testkit",     # Softphones for the tests
 ]
 resolver = "2"
 
 [workspace.package]
+version = "0.2.0"
+publish = false
 edition = "2021"
 license = "MIT"
 rust-version = "1.95"
 authors = ["VoIP Team"]
-repository = "https://github.com/voip/server"
-keywords = ["voip", "sip", "rtp", "webrtc", "telephony"]
 
 [workspace.dependencies]
-# Async Runtime
+# Asynchronous runtime
+async-trait = "0.1"
 tokio = { version = "1.41", features = ["full"] }
-tokio-stream = "0.1"
-tokio-util = { version = "0.7", features = ["codec", "net"] }
+tokio-stream = { version = "0.1", features = ["net", "sync"] }
+tokio-util = "0.7"
 
-# Web Frameworks
-axum = { version = "0.7", features = ["macros", "ws", "multipart"] }
-tower = { version = "0.5", features = ["full"] }
-tower-http = { version = "0.6", features = ["full"] }
-hyper = { version = "1.7", features = ["full"] }
-
-# gRPC & Protobuf
-tonic = { version = "0.12", features = ["tls", "gzip", "zstd"] }
+# HTTP and gRPC
+axum = "0.7"
 prost = "0.13"
+prost-types = "0.13"
+protox = "0.8"      # Protobuf compiler in Rust: no system `protoc` needed
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tonic = "0.12"
 tonic-build = "0.12"
-protox = "0.8"      # Pure Rust protobuf compiler: no system `protoc` needed
-tonic-health = "0.12"
-tonic-reflection = "0.12"
+tower = "0.5"
 
-# Message Queue
+# PostgreSQL and NATS
 # Without `nkeys`: the services log in with a password or a token, and it brings
 # a curve25519-dalek affected by RUSTSEC-2026-0620
 async-nats = { version = "0.47", default-features = false, features = ["nuid", "ring"] }
-nats = "0.25"
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "time", "macros", "migrate"] }
 
-# Database
-sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "chrono", "macros", "migrate"] }
-sea-orm = { version = "2.0", features = ["sqlx-postgres", "runtime-tokio-rustls"] }
-redis = { version = "0.27", features = ["tokio-comp", "connection-manager", "streams"] }
-
-# Service Discovery
-consul = "0.6"
-etcd-rs = "1.0"
-
-# Serialization
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-serde_yaml = "0.9"
-bytes = "1.8"
-
-# Configuration
-config = { version = "0.14", features = ["toml", "yaml", "json"] }
-envy = "0.4"
-dotenvy = "0.15"
+# Cryptographic primitives. The protocols built on them (Digest, SRTP, JWT) are
+# ours; the primitives themselves are better left to reviewed code.
+aes = "0.8"
+base64 = "0.22"
+ctr = "0.9"
+hmac = "0.12"
+md-5 = "0.10"
+rand = "0.8"
+sha1 = "0.10"
+sha2 = "0.10"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
 
 # Observability
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json", "time"] }
-tracing-opentelemetry = "0.33"
-opentelemetry = { version = "0.32", features = ["trace", "metrics"] }
+opentelemetry = { version = "0.32", features = ["trace"] }
 opentelemetry-otlp = { version = "0.32", default-features = false, features = ["grpc-tonic", "trace"] }
 opentelemetry_sdk = { version = "0.32.1", features = ["rt-tokio"] }
 prometheus = { version = "0.14", features = ["process"] }
-metrics = "0.24"
-metrics-exporter-prometheus = "0.16"
-
-# Error Handling
-anyhow = "1.0"
-thiserror = "1.0"
-color-eyre = "0.6"
-
-# Security
-# Same version and cryptography as the SIP stack
-jsonwebtoken = { version = "12.0", default-features = false, features = ["aws_lc_rs"] }
-argon2 = "0.5"
-ring = "0.17"
-md-5 = "0.10"
-rustls = "0.23"
-rustls-pemfile = "2.2"
-
-# HTTP Client
-reqwest = { version = "0.12", features = ["json", "rustls-tls", "stream"] }
+tracing = "0.1"
+tracing-opentelemetry = "0.33"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json", "time"] }
 
 # Utilities
-uuid = { version = "1.11", features = ["serde", "v4", "v7"] }
-chrono = { version = "0.4", features = ["serde"] }
-regex = "1.11"
-once_cell = "1.21"
-parking_lot = "0.12"
 dashmap = "6.1"
-async-trait = "0.1"
-futures = "0.3"
-pin-project = "1.1"
-rand = "0.8"
+hostname = "0.4"
+parking_lot = "0.12"
+percent-encoding = "2.3"
+rustix = { version = "1.1", features = ["process"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
+time = { version = "0.3", features = ["formatting", "parsing", "serde"] }
+uuid = { version = "1.11", features = ["serde", "v4", "v7"] }
 
-# Testing
-mockall = "0.13"
-wiremock = "0.6"
+# Tests
+cucumber = { version = "0.23", default-features = false, features = ["macros"] }
 proptest = "1.6"
-quickcheck = "1.0"
-test-case = "3.3"
-rstest = "0.24"
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
 tempfile = "3.14"
-
-# SIP/RTP stack (ADR-001)
-rvoip-sip = "0.5.11"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
-missing_docs = "warn"
-unused_imports = "warn"
-unused_variables = "warn"
-dead_code = "warn"
 
 [workspace.lints.clippy]
-all = "warn"
-pedantic = "warn"
-nursery = "warn"
-cargo = "warn"
+all = { level = "warn", priority = -1 }
 unwrap_used = "warn"
 expect_used = "warn"
 panic = "warn"
 todo = "warn"
 unimplemented = "warn"
 
-[profile.dev]
-opt-level = 0
-debug = true
-incremental = true
+# The cryptography is unusably slow without optimization.
+[profile.dev.package."*"]
+opt-level = 2
 
 [profile.release]
-opt-level = 3
 lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
-
-[profile.bench]
-inherits = "release"
-debug = true
-
-# Memory optimization profile
-[profile.memory]
-inherits = "release"
-opt-level = "z"     # Optimize for size
-lto = "fat"         # Maximum LTO
-codegen-units = 1   # Single codegen unit
-strip = true        # Strip symbols
-panic = "abort"     # No unwinding

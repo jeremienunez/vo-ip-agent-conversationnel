@@ -7,7 +7,7 @@ use voip_api::auth::Role;
 use voip_api::config::ApiConfig;
 use voip_api::{serve, AppState};
 use voip_common::{
-    init_telemetry, shutdown_signal, types::ServiceConfig, Env, Metrics, Result, Storage, VoipError,
+    init_telemetry, shutdown_signal, Env, Metrics, Result, ServiceConfig, Storage, VoipError,
 };
 
 const USAGE: &str = "usage: voip-api [token <subject> [admin|agent] [seconds]]";
@@ -17,33 +17,31 @@ const DEFAULT_TOKEN_TTL: u32 = 3600;
 async fn main() -> Result<()> {
     let env = Env::process();
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match args.as_slice() {
         [] => run(&env).await,
-        ["token", subject, options @ ..] if options.len() <= 2 => {
-            let role = options
-                .first()
-                .map_or(Ok(Role::Agent), |role| role.parse::<Role>())?;
-            let ttl = match options.get(1) {
-                Some(ttl) => ttl
-                    .parse()
-                    .map_err(|_| VoipError::Validation(USAGE.into()))?,
-                None => DEFAULT_TOKEN_TTL,
-            };
-            let keys = ApiConfig::jwt_from_env(&env)?;
-            println!("{}", keys.issue(subject, role, ttl)?);
-            Ok(())
-        }
+        ["token", subject] => print_token(&env, subject, "agent", None),
+        ["token", subject, role] => print_token(&env, subject, role, None),
+        ["token", subject, role, ttl] => print_token(&env, subject, role, Some(ttl)),
         ["--help" | "-h"] => {
             println!("{USAGE}");
             Ok(())
         }
         _ => Err(VoipError::Validation(USAGE.into())),
     }
+}
+
+fn print_token(env: &Env, subject: &str, role: &str, ttl: Option<&str>) -> Result<()> {
+    let role: Role = role.parse()?;
+    let ttl = match ttl {
+        Some(ttl) => ttl
+            .parse()
+            .map_err(|_| VoipError::Validation(USAGE.into()))?,
+        None => DEFAULT_TOKEN_TTL,
+    };
+    let keys = ApiConfig::jwt_from_env(env)?;
+    println!("{}", keys.issue(subject, role, ttl)?);
+    Ok(())
 }
 
 async fn run(env: &Env) -> Result<()> {

@@ -6,7 +6,7 @@ use serde_json::json;
 use tracing::{info, warn};
 
 use crate::errors::{Result, VoipError};
-use crate::types::ServiceInfo;
+use crate::service::ServiceInfo;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -160,7 +160,7 @@ mod tests {
             )
             .with_state(tx);
         let addr = serve(router).await;
-        let info = ServiceInfo::new("signalling", "1.2.3");
+        let info = ServiceInfo::new("signalling", "test");
 
         let registration = ConsulRegistration::register(&addr, &info, &endpoint())
             .await
@@ -183,7 +183,7 @@ mod tests {
             put(|| async { StatusCode::FORBIDDEN }),
         );
         let addr = serve(router).await;
-        let info = ServiceInfo::new("signalling", "1.2.3");
+        let info = ServiceInfo::new("signalling", "test");
         let error = ConsulRegistration::register(&addr, &info, &endpoint())
             .await
             .unwrap_err();

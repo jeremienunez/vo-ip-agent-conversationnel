@@ -1,29 +1,48 @@
-# Déploiement & Topologies
+# Déploiement
 
-> **État** : seul l'environnement de développement existe. Les environnements de staging et de production, les pipelines de déploiement et les manifestes Kubernetes décrits ici sont la cible.
+Seul l'environnement de développement (`docker-compose.yml`) est fourni. Ce document dit ce qu'il faut savoir pour aller plus loin.
 
-## 1. Environnements
-- **Dev** : Docker Compose (`docker-compose.yml`), services Rust `voip-signalling` et `voip-api`, PostgreSQL, NATS ; observabilité, Consul, Redis et Kong par profils.
-- **Staging** : Kubernetes (namespace dédié), autoscaling activé, trafic simulé (SIPp) pour tests de charge, monitoring complet.
-- **Production** : Kubernetes multi-zone, ingress haute disponibilité, passerelles SBC en frontal, services Rust containerisés, BDD gérée (PostgreSQL HA), stockage S3 compatible.
+## 1. L'image
 
-## 2. Topologie Réseau (production)
-- **Zone DMZ** : SBC/Load Balancer (Envoy) -> SIP Gateway Rust (`rvoip`) -> Media Relay (RTPengine).
-- **Zone Applicative** : Services API/Core, brokers, jobs.
-- **Zone Data** : PostgreSQL HA, Redis cluster, MinIO/S3, Elastic cluster.
-- **Observabilité** : Prometheus + Grafana + Loki + Tempo, exporters dédiés (`rvoip` metrics, RTPengine exporter).
+Une seule image pour les deux programmes ; la commande choisit lequel :
 
-Les communications sensibles sont chiffrées (TLS/SRTP). Gestion des certificats via cert-manager/ACME interne.
+```bash
+docker build -t voip-platform .
+docker run voip-platform voip-signalling
+docker run voip-platform voip-api
+```
 
-## 3. Pipelines CI/CD
-1. `build` : `cargo fmt` + `cargo clippy` + tests → `cargo miri` (sanity mémoire) → build container multi-arch (Rust) → profilage `heaptrack`/`memray` sur scénarios critiques → scan (Trivy/cargo-audit) → push registry.
-2. `deploy` : génération manifests (Helm/Kustomize) → déploiement Terraform/Helm vers staging → tests e2e (SIPp) + stress mémoire (long-run) → promotion manuelle vers production.
-3. `ops` : runbook automatisé (scripts/ops), plan de rollback (Helm release previous), vérif post-déploiement (alertes mémoire, budgets RSS).
+Elle tourne sous un compte sans privilège et ne contient, en plus des programmes, que les certificats racine et `curl` pour les sondes. Chaque version publiée est sur `ghcr.io/jeremienunez/vo-ip-agent-conversationnel` : voir [Publier une version](../development/releases.md).
 
-## 4. Configuration & Secrets
-- ConfigMap/Helm values pour paramètres non sensibles.
-- Secrets : Vault ou Sealed Secrets (Kubernetes), rotation automatique.
-- Modèles de variables par environnement dans `config/environments/<env>.env.template`.
+## 2. Les ports
+
+| Port | Service | À ouvrir à |
+|------|---------|------------|
+| 5060 UDP et TCP | SIP | Téléphones |
+| 5061 TCP | SIP sur TLS, si activé | Téléphones |
+| 16384–32767 UDP | Son (`RTP_PORT_MIN`–`RTP_PORT_MAX`) | Téléphones |
+| 3000 TCP | API REST | Clients, derrière un proxy HTTPS |
+| 50051 TCP | Interface de contrôle gRPC | L'API seulement |
+| 8081 TCP | `/health` et `/metrics` de la signalisation | Supervision seulement |
+
+Un appel occupe quatre ports UDP : deux par téléphone. Chacun compte comme un fichier ouvert : le service relève lui-même sa limite jusqu'au maximum permis (`ulimit -Hn`), et indique au démarrage combien d'appels elle autorise.
+
+Dans Docker, chaque port publié coûte une règle de redirection : `docker-compose.yml` se limite à cent, soit 25 appels. Pour davantage, faire tourner `voip-signalling` sur le réseau de la machine (`network_mode: host`).
+
+## 3. Avant une mise en service
+
+- Essayer les téléphones réellement utilisés : la pile n'a été confrontée qu'à SIPp et à ses propres téléphones de test.
+- Activer TLS avec un certificat reconnu par les téléphones, et `MEDIA_ENCRYPTION=required` s'ils savent tous chiffrer.
+- Créer les comptes par l'API, et laisser `SIP_ACCOUNTS` vide.
+- Placer l'API derrière un proxy HTTPS : elle parle HTTP en clair.
+- Garder gRPC, NATS et PostgreSQL sur un réseau privé.
+- Filtrer les ports SIP par adresse quand c'est possible : un port 5060 ouvert à Internet est attaqué dès les premières minutes.
+- Sauvegarder PostgreSQL.
+- Prévoir la coupure : à l'arrêt (`SIGTERM`), les appels en cours sont raccrochés et inscrits au journal. Au redémarrage, chaque téléphone doit se réenregistrer avant d'être joignable.
+
+Une seule instance de `voip-signalling` par domaine : les enregistrements et les appels sont dans sa mémoire. `voip-api` ne garde rien et peut être répliquée.
+
+## 4. Variables
 
 Les services lisent uniquement des variables d'environnement. Une variable vide compte comme absente, et une valeur invalide arrête le service avec un message qui la nomme.
 
@@ -33,7 +52,7 @@ Les services lisent uniquement des variables d'environnement. Une variable vide 
 |----------|--------|-------------|
 | `SERVICE_NAME` | nom du service | Nom dans les journaux, les événements et les traces |
 | `ENVIRONMENT` | `development` | Nom de l'environnement |
-| `LOG_LEVEL` | `info` | Filtre des journaux (syntaxe `RUST_LOG`). Un simple niveau limite la bibliothèque SIP à `warn` ; `info,rvoip=info` affiche chaque paquet |
+| `LOG_LEVEL` | `info` | Filtre des journaux (syntaxe `RUST_LOG`). `info,voip_sip=trace` détaille la pile SIP seule. `RUST_LOG`, s'il est défini, l'emporte |
 | `DATABASE_URL` | – | PostgreSQL. Le schéma est créé et migré au démarrage |
 | `OTLP_ENDPOINT` | – | Collecteur de traces OTLP/gRPC, ex. `http://tempo:4317` |
 
@@ -42,11 +61,14 @@ Les services lisent uniquement des variables d'environnement. Une variable vide 
 | Variable | Défaut | Description |
 |----------|--------|-------------|
 | `SIP_BIND_ADDR` | `127.0.0.1:5060` | Adresse d'écoute SIP (UDP et TCP) |
+| `SIP_TLS_BIND_ADDR` | – | Adresse d'écoute SIP sur TLS, port 5061 en général. Vide : pas de TLS |
+| `SIP_TLS_CERT_PATH`, `SIP_TLS_KEY_PATH` | – | Certificat (chaîne complète) et clé, au format PEM. Obligatoires avec `SIP_TLS_BIND_ADDR`, lus au démarrage |
 | `SIP_ADVERTISED_IP` | IP de `SIP_BIND_ADDR` | Adresse joignable par les téléphones, obligatoire si l'écoute est sur `0.0.0.0` |
 | `SIP_DOMAIN` | IP annoncée | Domaine des abonnés et *realm* Digest. Le changer invalide les mots de passe des terminaux déjà créés |
 | `SIP_DOMAIN_ALIASES` | – | Autres noms du serveur, séparés par des virgules |
 | `SIP_ACCOUNTS` | – | Comptes de test `utilisateur:motdepasse,…` (développement) |
 | `RTP_PORT_MIN`, `RTP_PORT_MAX` | `16384`, `32767` | Ports UDP du média |
+| `MEDIA_ENCRYPTION` | `auto` | Son chiffré (SRTP). `auto` : proposé aux téléphones connectés en TLS. `on_request` : seulement à ceux qui le demandent. `required` : un appel qui ne peut pas être chiffré est refusé |
 | `SIP_RING_TIMEOUT_SECS` | `30` | Durée de sonnerie avant abandon |
 | `SIP_MAX_CALL_SECS` | `14400` | Durée maximale d'un appel |
 | `SIP_MEDIA_IDLE_TIMEOUT_SECS` | `60` | Coupe un appel sans RTP ; `0` désactive |
@@ -68,20 +90,3 @@ Les services lisent uniquement des variables d'environnement. Une variable vide 
 | `SIGNALLING_GRPC_URL` | `http://127.0.0.1:50051` | Interface de contrôle de la signalisation |
 | `INTERNAL_GRPC_TOKEN` | – | Le même secret que celui de la signalisation |
 | `SIP_DOMAIN` | `127.0.0.1` | Doit être le même que celui de la signalisation |
-
-## 5. Supervision & Alerting
-- Tableaux de bord Grafana : signalisation Rust, médias, API, infrastructure, mémoire.
-- Alertmanager : SLA appels, erreurs 5xx, latence, disponibilité base, jitter RTP, budgets mémoire.
-- Logs structurés vers Loki, règles d'alerte sur taux d'échec.
-
-## 6. Continuité d'Activité
-- Backups PostgreSQL/MinIO quotidiens + tests de restauration mensuels.
-- Clusters multi-zone, bascule automatique via kube-proxy/lb.
-- Plan de désastre : redéploiement dans zone secondaire (Terraform + Ansible).
-
-## 7. Conformité & Sécurité
-- Politique réseau : NetworkPolicies, PodSecurityStandards (baseline).
-- Traçabilité : audit log stocké 12 mois, accès restreint (IAM, RBAC).
-- Pentest annuel, scans vulnérabilités en continu.
-
-Mettez à jour ce document après chaque modification d'infrastructure ou pipeline.

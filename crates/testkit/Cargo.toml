@@ -1,17 +1,24 @@
 [package]
 name = "voip-testkit"
-version = "0.1.0"
+version.workspace = true
 description = "Signalling service and softphones for the integration tests"
-publish = false
+publish.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
 [dependencies]
 md-5 = { workspace = true }
-rvoip-sip = { workspace = true }
+parking_lot = { workspace = true }
+rcgen = { workspace = true }
+tempfile = { workspace = true }
 tokio = { workspace = true }
 tonic = { workspace = true }
 uuid = { workspace = true }
 voip-common = { path = "../common" }
+voip-media = { path = "../media" }
 voip-signalling = { path = "../signalling" }
+voip-sip = { path = "../sip" }
+
+[lints]
+workspace = true

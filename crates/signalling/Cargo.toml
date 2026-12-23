@@ -1,6 +1,8 @@
 [package]
 name = "voip-signalling"
-version = "0.1.0"
+version.workspace = true
+description = "The SIP server: registers the phones, connects the calls, relays the audio"
+publish.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
@@ -8,22 +10,30 @@ authors.workspace = true
 [dependencies]
 async-trait = { workspace = true }
 axum = { workspace = true }
-chrono = { workspace = true }
 dashmap = { workspace = true }
 parking_lot = { workspace = true }
 prometheus = { workspace = true }
-prost-types = "0.13"
-rvoip-sip = { workspace = true }
-serde = { workspace = true }
+prost-types = { workspace = true }
 serde_json = { workspace = true }
+time = { workspace = true }
 tokio = { workspace = true }
-tokio-stream = { workspace = true, features = ["sync", "net"] }
+tokio-stream = { workspace = true }
 tonic = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 voip-common = { path = "../common" }
+voip-core = { path = "../core" }
 voip-media = { path = "../media" }
+voip-sip = { path = "../sip" }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true }
 
 [dev-dependencies]
-tower = { workspace = true }
+cucumber = { workspace = true }
+prost = { workspace = true }
+tower = { workspace = true, features = ["util"] }
 voip-testkit = { path = "../testkit" }
+
+[lints]
+workspace = true

@@ -1,5 +1,6 @@
 //! REGISTER requests written by hand, for what a well-behaved phone never does.
 
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use md5::{Digest, Md5};
@@ -8,7 +9,7 @@ use uuid::Uuid;
 
 use voip_common::digest::ha1;
 
-use crate::{Platform, DOMAIN};
+use crate::DOMAIN;
 
 /// A phone that only registers, one datagram at a time.
 pub struct RawPhone {
@@ -17,9 +18,9 @@ pub struct RawPhone {
 }
 
 impl RawPhone {
-    pub async fn new(platform: &Platform, user: &str) -> Self {
+    pub async fn new(server: SocketAddr, user: &str) -> Self {
         let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
-        socket.connect(platform.sip_addr).await.unwrap();
+        socket.connect(server).await.unwrap();
         Self {
             user: user.to_string(),
             socket,

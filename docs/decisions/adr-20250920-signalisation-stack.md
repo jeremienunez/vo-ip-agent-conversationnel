@@ -1,7 +1,7 @@
 # ADR-001 — Choix de la Stack de Signalisation
 
 - **Date** : 20 septembre 2025
-- **Statut** : Accepté (révisé post-recherche)
+- **Statut** : Remplacé par l'[ADR-002](adr-20261223-pile-sip-maison.md) le 23 décembre 2026
 
 ## Contexte
 L'équipe doit sélectionner la stack technique pour la signalisation SIP. Les premières hypothèses combinaient Kamailio avec des modules Rust (KEMI). De nouvelles recherches menées en 2025 montrent que l'écosystème Rust (librairie `rvoip`, async avec `tokio`, exposition via `axum`) couvre désormais les besoins SIP/VoIP à l'échelle attendue. Le Tech Lead impose néanmoins une validation mémoire stricte à chaque étape du projet.
@@ -21,5 +21,3 @@ Adopter une stack 100 % Rust (bibliothèque `rvoip` + runtime `tokio` + expositi
 ## Suivi
 - Mettre à jour la documentation d'architecture et le CDC pour refléter cette décision.
 - Planifier des tests de charge SIP + profilage mémoire dès Sprint 1/Sprint 2 pour valider les critères de révision.
- 
- 

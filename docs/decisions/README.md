@@ -1,12 +1,8 @@
-# Architecture Decision Records (ADR)
+# Décisions d'architecture (ADR)
 
-Documenter chaque décision structurante sous la forme `adr-YYYYMMDD-<titre>.md`.
+| ADR | Décision | Statut |
+|-----|----------|--------|
+| [001](adr-20250920-signalisation-stack.md) | Signalisation en Rust avec la bibliothèque `rvoip` | Remplacé par l'ADR-002 |
+| [002](adr-20261223-pile-sip-maison.md) | Piles SIP et média écrites pour la plateforme, règles isolées | Accepté |
 
-Format suggéré :
-1. Contexte
-2. Décision
-3. Conséquences
-4. Alternatives
-5. Suivi
-
-Utiliser [MADR](https://adr.github.io/madr/) ou un format équivalent. Relier les ADR aux stories correspondantes.
+Une décision structurante = un fichier `adr-AAAAMMJJ-<titre>.md` : contexte, décision, conséquences, alternatives, critères de révision. Un ADR accepté ne se réécrit pas : un nouveau le remplace.

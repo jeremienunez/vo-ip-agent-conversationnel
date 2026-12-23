@@ -70,6 +70,7 @@ impl From<tonic::Status> for ApiError {
             Code::NotFound => (StatusCode::NOT_FOUND, "NOT_FOUND"),
             Code::InvalidArgument => (StatusCode::BAD_REQUEST, "VALIDATION_ERROR"),
             Code::FailedPrecondition => (StatusCode::CONFLICT, "NOT_REACHABLE"),
+            Code::Aborted => (StatusCode::CONFLICT, "CONFLICT"),
             Code::PermissionDenied => (StatusCode::FORBIDDEN, "UNAUTHORIZED"),
             code => {
                 error!(

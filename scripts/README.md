@@ -1,10 +1,10 @@
-# Scripts & Automatisation
+# Scripts
 
-Ce dossier contient les scripts d'automatisation :
+| Script | Rôle |
+|--------|------|
+| `bootstrap.sh` | Installe la version de Rust du projet, `cargo-llvm-cov` et `cargo-deny` |
+| `dev-certificate.sh` | Crée un certificat de développement pour SIP sur TLS |
+| `smoke-test.sh` | Vérifie qu'une plateforme démarrée répond, de l'API à la base |
+| `release-notes.sh` | Extrait de `CHANGELOG.md` les notes d'une version, et vérifie son numéro |
 
-- `bootstrap.sh` : installe la toolchain Rust (version définie dans `rust-toolchain.toml`) ainsi que `rustfmt`, `clippy`, `miri` et `cargo-tarpaulin`.
-- `memory-bench.sh` : mesures de mémoire (miri, valgrind, heaptrack, RSS).
-- La CI est définie dans `.github/workflows/ci.yml`.
-- `ops/` : tâches opérationnelles (backups, rotation logs, collecte métriques) – à compléter.
-
-Privilégier des scripts idempotents et documentés (usage, paramètres). Ajouter des tests lorsque pertinent.
+Les commandes courantes sont dans le `Makefile` : `make help`.

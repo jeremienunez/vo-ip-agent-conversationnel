@@ -1,0 +1,4 @@
+# A failed test should stop where it fails.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

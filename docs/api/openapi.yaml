@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: VoIP platform API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Drives the calls and manages the subscribers.
 
@@ -156,6 +156,47 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/calls/{id}/transfer:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    post:
+      summary: Replace one of the parties by someone else
+      description: |
+        The phones of `to` ring. The two parties keep talking until one of these
+        phones answers; if none does, nothing changes. An agent can only give
+        their own place. Follow the result with `GET /api/v1/calls/{id}`:
+        `transferred_to` is set once it is done.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [to]
+              properties:
+                to: { type: string, description: SIP username of the new party, example: carol }
+                by:
+                  type: string
+                  description: |
+                    SIP username of the party who leaves. By default, the agent
+                    who asks, or the callee when an administrator asks.
+      responses:
+        "202": { description: The new party is being called }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404":
+          description: No such live call, or no such subscriber
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "409":
+          description: |
+            `NOT_REACHABLE`: the new party has no phone registered.
+            `CONFLICT`: the call is not answered yet, or `by` is not in it.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
 
   /api/v1/history:
     get:
@@ -361,6 +402,11 @@ components:
         sip_call_id: { type: string }
         from: { type: string, example: "sip:alice@voip.local" }
         to: { type: string, example: "sip:bob@voip.local" }
+        transferred_to:
+          type: string
+          nullable: true
+          example: "sip:carol@voip.local"
+          description: Who took the place of one of the parties, after a transfer
         direction:
           type: string
           enum: [inbound, outbound]
