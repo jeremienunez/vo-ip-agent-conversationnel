@@ -1,4 +1,6 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use tokio::time::sleep;
 
 use crate::phones::{server_for, Callers};
 
@@ -7,12 +9,15 @@ const CALLERS: usize = 16;
 /// rate must not change, since the memory depends on it.
 const PERIOD: Duration = Duration::from_millis(160);
 const STEPS: u32 = 12;
-/// Calls are remembered for 32 seconds after their end, for the messages that
-/// would arrive late: the memory grows until then.
-const SETTLING: Duration = Duration::from_secs(40);
+/// The proof of identity of each call is remembered for five minutes, so that
+/// nobody can use it again: the memory grows until then.
+const SETTLING: Duration = Duration::from_secs(330);
 /// Growth after that, in percent: the memory given back by some calls is not
 /// always the one that others ask for.
 const TOLERATED: f64 = 10.0;
+
+/// Time left to the last calls to end.
+const LAST_WORDS: Duration = Duration::from_secs(20);
 
 /// Calls follow one another. Nothing of them must stay.
 pub async fn measure(duration: Duration) {
@@ -25,7 +30,7 @@ pub async fn measure(duration: Duration) {
     let mut last = 0.0;
     for number in 1..=STEPS {
         let outcome = callers.call_every(PERIOD, step).await;
-        assert_eq!(outcome.failed, 0, "some calls failed");
+        outcome.assert_none_failed();
         total += outcome.answered.len();
         let Some(usage) = server.program.usage() else {
             println!("memory unknown on this system");
@@ -41,8 +46,14 @@ pub async fn measure(duration: Duration) {
         }
     }
 
+    // The server still has to tell the callees that the last calls are over. A
+    // forgotten call would stay longer: the silence is only cut after a minute.
+    let deadline = Instant::now() + LAST_WORDS;
     for name in ["voip_calls_active_total", "voip_media_sessions_active"] {
-        assert_eq!(server.metric(name).await, 0.0, "{name}");
+        while server.metric(name).await > 0.0 {
+            assert!(Instant::now() < deadline, "{name}: some calls never end");
+            sleep(Duration::from_millis(100)).await;
+        }
     }
     let left = server.metric("voip_process_open_fds").await - files;
     println!("open files left behind: {left}");
@@ -51,6 +62,8 @@ pub async fn measure(duration: Duration) {
         let growth = 100.0 * (last / settled - 1.0);
         println!("memory: {growth:+.1} % once settled");
         assert!(growth < TOLERATED, "the memory never stops growing");
+    } else {
+        println!("too short to tell whether the memory stops growing");
     }
     assert!(server.program.stop().await.success());
 }

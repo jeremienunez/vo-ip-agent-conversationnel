@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tokio::task::{JoinHandle, JoinSet};
-use tokio::time::{sleep, timeout};
+use tokio::time::{interval, sleep, timeout};
 use voip_testkit::{accounts, time_exchange, Phone, PhoneCall, Server};
 
 use crate::meter::{spread, Audio};
@@ -57,7 +57,8 @@ impl Callers {
                     let call = caller.dial(&callee).await;
                     match timeout(PATIENCE, call.answered()).await {
                         Ok(Ok(())) => outcome.answered.push(dialed.elapsed()),
-                        Ok(Err(_)) | Err(_) => outcome.failed += 1,
+                        Ok(Err(status)) => outcome.failed.push(status),
+                        Err(_) => outcome.failed.push(0),
                     }
                     let _ = timeout(PATIENCE, call.leg().hang_up()).await;
                     sleep(period.saturating_sub(dialed.elapsed())).await;
@@ -66,10 +67,12 @@ impl Callers {
             });
         }
         let outcomes = calling.join_all().await;
-        Outcome {
-            failed: outcomes.iter().map(|outcome| outcome.failed).sum(),
-            answered: outcomes.into_iter().flat_map(|o| o.answered).collect(),
+        let mut all = Outcome::default();
+        for outcome in outcomes {
+            all.answered.extend(outcome.answered);
+            all.failed.extend(outcome.failed);
         }
+        all
     }
 }
 
@@ -78,12 +81,19 @@ impl Callers {
 pub struct Outcome {
     /// Time that each caller waited for the answer.
     pub answered: Vec<Duration>,
-    pub failed: usize,
+    /// Status of each refusal, zero for the calls that nobody answered.
+    pub failed: Vec<u16>,
+}
+
+impl Outcome {
+    pub fn assert_none_failed(&self) {
+        assert!(self.failed.is_empty(), "calls failed: {:?}", self.failed);
+    }
 }
 
 impl fmt::Display for Outcome {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (count, failed) = (self.answered.len(), self.failed);
+        let (count, failed) = (self.answered.len(), self.failed.len());
         let delays = spread(self.answered.clone());
         write!(
             f,
@@ -101,8 +111,19 @@ impl Drop for Callers {
 }
 
 async fn always_answer(mut phone: Phone) {
-    while let Some(call) = phone.next_call().await {
-        call.try_to_accept().await;
+    /// Well before the server forgets the phone.
+    const RENEWAL: Duration = Duration::from_secs(100);
+    let mut renewal = interval(RENEWAL);
+    loop {
+        tokio::select! {
+            call = phone.next_call() => match call {
+                Some(call) => {
+                    call.try_to_accept().await;
+                }
+                None => return,
+            },
+            _ = renewal.tick() => assert_eq!(phone.register().await, 200),
+        }
     }
 }
 

@@ -17,6 +17,6 @@ pub async fn measure(step: Duration) {
         let usage = meter.read(&server);
         let rate = outcome.answered.len() as f64 / step.as_secs_f64();
         println!("{count:>4} callers, {rate:.0} calls per second: {outcome}; {usage}");
-        assert_eq!(outcome.failed, 0, "some calls failed");
+        outcome.assert_none_failed();
     }
 }

@@ -3,7 +3,7 @@
 //! ```sh
 //! make load                             # everything
 //! make load ONLY=conversations          # one measurement
-//! make load ONLY=endurance SECONDS=600  # for longer
+//! make load ONLY=endurance SECONDS=3600 # for longer
 //! ```
 //!
 //! | File            | Question                                             |
@@ -68,7 +68,7 @@ async fn main() {
         known = true;
     }
     if wanted("endurance") {
-        endurance::measure(or(120)).await;
+        endurance::measure(or(600)).await;
         known = true;
     }
     assert!(known, "`{only}` is not a measurement");
