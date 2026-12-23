@@ -86,7 +86,7 @@ pub struct Phone {
 
 impl Phone {
     /// Turn a phone on. It trusts the server whose certificate is `authority`.
-    pub(crate) async fn start(settings: PhoneSettings, server: Peer, authority: &Path) -> Self {
+    pub async fn start(settings: PhoneSettings, server: Peer, authority: &Path) -> Self {
         let (endpoint, incoming) = Endpoint::start(EndpointConfig {
             transport: TransportConfig {
                 bind: (Ipv4Addr::LOCALHOST, 0).into(),
@@ -170,15 +170,20 @@ impl Phone {
 
     /// Wait until the phone rings.
     pub async fn ringing(&mut self) -> PhoneCall {
-        let incoming = soon("the phone did not ring", self.incoming.recv()).await;
-        let Some(Incoming::Call(leg)) = incoming else {
-            panic!("a call was expected");
+        let call = soon("the phone did not ring", self.next_call()).await;
+        call.expect("a call was expected")
+    }
+
+    /// Next call received, once the phone rings. It may already be over.
+    pub async fn next_call(&mut self) -> Option<PhoneCall> {
+        let Some(Incoming::Call(leg)) = self.incoming.recv().await else {
+            return None;
         };
         let audio = PhoneAudio::open(&self.settings).await;
         let (events_tx, events) = mpsc::unbounded_channel();
         leg.listen(events_tx);
-        leg.ring().await.unwrap();
-        PhoneCall::new(leg, events, audio)
+        let _ = leg.ring().await;
+        Some(PhoneCall::new(leg, events, audio))
     }
 
     /// Let the phone ring, then answer.

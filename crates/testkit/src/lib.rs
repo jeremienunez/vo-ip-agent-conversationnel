@@ -36,7 +36,7 @@ pub use program::{free_address, isolated, Program};
 pub use tone::{assert_they_talk, energy_at, exchange_tones};
 pub use voice::{assert_clear, exchange_voices, exchange_with_echo, fidelity, save, Voice};
 pub use voip_media::sdp::Codec;
-pub use voip_sip::{LegEvent, Protocol};
+pub use voip_sip::{LegEvent, Peer, Protocol};
 
 /// Wait for something that must happen by itself.
 pub async fn soon<F: Future>(what: &str, future: F) -> F::Output {

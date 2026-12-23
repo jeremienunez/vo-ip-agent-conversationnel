@@ -1,9 +1,12 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::sync::{mpsc, Mutex};
+use tokio::time::sleep;
 
 use voip_media::sdp;
-use voip_sip::{CallLeg, LegEvent, LegId, SipUri};
+use voip_sip::endpoint::LegError;
+use voip_sip::{CallLeg, LegEvent, LegId, SipUri, StatusCode};
 
 use crate::audio::PhoneAudio;
 use crate::phone::address_of;
@@ -53,10 +56,17 @@ impl PhoneCall {
 
     /// Pick up the phone.
     pub async fn accept(&self) {
-        let invite = self.leg.invite().expect("the caller already gave up");
+        assert!(self.try_to_accept().await, "the caller already gave up");
+    }
+
+    /// Pick up the phone. Returns `false` when the caller already gave up.
+    pub async fn try_to_accept(&self) -> bool {
+        let Some(invite) = self.leg.invite() else {
+            return false;
+        };
         let offer = invite.sdp().expect("an offer");
         let answer = self.audio.receive_offer(&offer);
-        self.leg.accept(&answer).await.unwrap();
+        self.leg.accept(&answer).await.is_ok()
     }
 
     /// Wait for the answer. The error is the status of the refusal.
@@ -104,10 +114,24 @@ impl PhoneCall {
     }
 
     async fn change_audio(&self, direction: &str) {
+        let changed = async {
+            while let Err(error) = self.try_to_change(direction).await {
+                // The change of the other party comes first: try again.
+                let busy = LegError::Refused(StatusCode::REQUEST_PENDING);
+                assert_eq!(error, busy, "the change was refused");
+                sleep(Duration::from_millis(10)).await;
+            }
+        };
+        soon("the change of audio", changed).await;
+    }
+
+    /// Send the audio another way (`sendonly`, `sendrecv`...). Fails when the
+    /// server refuses.
+    pub async fn try_to_change(&self, direction: &str) -> Result<(), LegError> {
         let offer = self.audio.offer(direction);
-        let answer = soon("the change of audio", self.leg.offer(&offer)).await;
-        let answer = answer.expect("the change was refused");
+        let answer = self.leg.offer(&offer).await?;
         self.audio.receive_answer(&answer.expect("an answer"));
+        Ok(())
     }
 
     /// Wait until the other party puts us on hold.
@@ -124,32 +148,38 @@ impl PhoneCall {
 
     /// Ask the server to put someone else in our place (REFER).
     pub async fn transfer_to(&self, user: &str) {
-        self.request_transfer(address_of(user).uri).await;
+        let accepted = soon("a transfer", self.try_to_transfer(address_of(user).uri));
+        assert!(accepted.await, "the transfer was refused");
     }
 
     /// Ask the server to put the other party of `other` in our place, after
     /// having talked to them.
     pub async fn transfer_into(&self, other: &Self, user: &str) {
-        self.request_transfer(other.replacement(user)).await;
+        let accepted = soon("a transfer", self.try_to_transfer(other.replacement(user)));
+        assert!(accepted.await, "the transfer was refused");
     }
 
-    async fn request_transfer(&self, target: SipUri) {
-        let request = self.leg.request_transfer(&target);
-        soon("a transfer", request)
-            .await
-            .expect("the transfer was refused");
+    /// Same as the other transfers. Returns whether the server accepted to
+    /// try.
+    pub async fn try_to_transfer(&self, target: SipUri) -> bool {
+        self.leg.request_transfer(&target).await.is_ok()
     }
 
     /// Address that designates `user`, in this very call.
     pub fn replacement(&self, user: &str) -> SipUri {
+        self.find_replacement(user).expect("a conversation")
+    }
+
+    /// Same as [`Self::replacement`], if the call is still a conversation.
+    pub fn find_replacement(&self, user: &str) -> Option<SipUri> {
         // As the server sees them: its own tag comes first.
-        let (call_id, ours, theirs) = self.leg.dialog_identifiers().expect("a conversation");
+        let (call_id, ours, theirs) = self.leg.dialog_identifiers()?;
         let replaces = format!("{call_id};to-tag={theirs};from-tag={ours}")
             .replace('@', "%40")
             .replace(';', "%3B")
             .replace('=', "%3D");
         let uri = format!("{}?Replaces={replaces}", address_of(user).uri);
-        SipUri::parse(&uri).unwrap()
+        SipUri::parse(&uri).ok()
     }
 
     /// Wait for the outcome of the transfer, as a SIP status.

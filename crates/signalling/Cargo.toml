@@ -32,6 +32,7 @@ rustix = { workspace = true }
 [dev-dependencies]
 cucumber = { workspace = true }
 prost = { workspace = true }
+rand = { workspace = true }
 tower = { workspace = true, features = ["util"] }
 voip-testkit = { path = "../testkit" }
 

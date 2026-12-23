@@ -155,6 +155,7 @@ impl Transport {
     /// Open the sockets. The messages arrive in the returned channel.
     pub async fn bind(config: TransportConfig) -> io::Result<(Self, mpsc::Receiver<Received>)> {
         let (udp, tcp) = bind_both(config.bind).await?;
+        udp::enlarge_buffer(&udp);
         let port = udp.local_addr()?.port();
         let tls = match config.tls {
             Some(tls) => Some((TcpListener::bind(tls.bind).await?, tls.server)),

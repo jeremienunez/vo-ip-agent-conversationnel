@@ -24,6 +24,7 @@ async-trait = "0.1"
 tokio = { version = "1.41", features = ["full"] }
 tokio-stream = { version = "0.1", features = ["net", "sync"] }
 tokio-util = "0.7"
+socket2 = "0.6"
 
 # HTTP and gRPC
 axum = "0.7"
