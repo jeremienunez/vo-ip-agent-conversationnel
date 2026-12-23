@@ -2,7 +2,7 @@
 
 # The version of rust-toolchain.toml, which is not copied: rustup would install
 # development tools that a build does not need.
-FROM rust:1.95.0-slim-bookworm AS build
+FROM rust:1.100.1-slim-bookworm AS build
 # `dev` builds much faster, `release` runs much faster.
 ARG PROFILE=release
 ENV CARGO_PROFILE_DEV_DEBUG=0
