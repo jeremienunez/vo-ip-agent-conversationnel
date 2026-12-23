@@ -29,7 +29,7 @@ Une flèche signifie « dépend de ». `core`, `sip` et `media` ne dépendent d'
 | `ports/` | Ce dont les règles ont besoin, sous forme de traits : `AccountStore`, `PhoneLines`, `MediaGateway`, `Observer` |
 | `usecases/` | Ce que le service fait : enregistrer un téléphone (`phone_book`), freiner les essais de mot de passe (`limit_attempts`), mener un appel (`calls/`) |
 
-`usecases/calls/` suit la vie d'un appel : `ringing` (qui sonne, qui répond), `conversation` (attente, reprise, touches, fin), `transfer`, `party` (un interlocuteur), `registry` (les appels en cours), `service` (l'ensemble).
+`usecases/calls/` suit la vie d'un appel : `ringing` (qui sonne, qui répond), `conversation` (attente, reprise, touches, fin), `transfer`, `reports` (ce qu'on dit au téléphone qui a demandé le transfert), `party` (un interlocuteur), `registry` (les appels en cours), `service` (l'ensemble).
 
 ### Le monde réel : `crates/signalling/src/adapters`
 
