@@ -13,20 +13,10 @@ use tonic::Code;
 use voip_common::proto::common::CallId;
 use voip_common::proto::sip as pb;
 use voip_testkit::damage::{assert_no_panic, campaign_duration, campaign_seed, count_panics};
-use voip_testkit::{assert_they_talk, Phone, PhoneCall, PhoneSettings, Platform, DOMAIN};
+use voip_testkit::{accounts, assert_they_talk, Phone, PhoneCall, PhoneSettings, Platform, DOMAIN};
 
 /// Rounds of a race, each with another gap between the two.
 const ROUNDS: u32 = 25;
-
-/// Alice, Bob, and `count` people called `user0`, `user1`...
-fn accounts(count: usize) -> String {
-    let others = (0..count).map(|number| format!("user{number}"));
-    let everyone = ["alice".into(), "bob".into()].into_iter().chain(others);
-    let accounts: Vec<String> = everyone
-        .map(|user: String| format!("{user}:{user}-pw"))
-        .collect();
-    accounts.join(",")
-}
 
 /// Something that happens a little later: from nothing to the time of a round
 /// trip.

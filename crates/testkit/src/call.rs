@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::{mpsc, Mutex};
+use tokio::task::JoinHandle;
 use tokio::time::sleep;
 
 use voip_media::sdp;
@@ -18,6 +19,7 @@ pub struct PhoneCall {
     audio: Arc<PhoneAudio>,
     /// What the server said, in order. What it asks is already answered.
     events: Mutex<mpsc::UnboundedReceiver<LegEvent>>,
+    reaction: JoinHandle<()>,
 }
 
 impl PhoneCall {
@@ -28,11 +30,12 @@ impl PhoneCall {
     ) -> Self {
         let audio = Arc::new(audio);
         let (events_tx, events) = mpsc::unbounded_channel();
-        tokio::spawn(react(leg.clone(), Arc::clone(&audio), received, events_tx));
+        let reaction = tokio::spawn(react(leg.clone(), Arc::clone(&audio), received, events_tx));
         Self {
             leg,
             audio,
             events: Mutex::new(events),
+            reaction,
         }
     }
 
@@ -200,6 +203,13 @@ impl PhoneCall {
     /// Keys pressed by the other party so far.
     pub fn keys_heard(&self) -> String {
         self.audio.keys_heard()
+    }
+}
+
+impl Drop for PhoneCall {
+    fn drop(&mut self) {
+        // It would keep the port of the audio for ever.
+        self.reaction.abort();
     }
 }
 

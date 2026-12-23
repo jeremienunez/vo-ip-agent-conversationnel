@@ -20,7 +20,7 @@ async fn it_serves_phones_until_it_is_asked_to_stop() {
         ("ADMIN_BIND_ADDR", &*admin.to_string()),
         ("LOG_LEVEL", "warn"),
     ];
-    let program = Program::start(PROGRAM, &variables, admin).await;
+    let mut program = Program::start(PROGRAM, &variables, admin).await;
 
     let alice = RawPhone::new(sip, "alice").await;
     let challenge = alice.register(None).await;

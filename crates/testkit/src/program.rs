@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use tempfile::NamedTempFile;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::process::{Child, Command};
 
 use crate::soon;
@@ -17,10 +17,45 @@ pub struct Program {
     logs: Option<NamedTempFile>,
 }
 
-/// Free TCP address, for a program about to start.
+/// What a program consumes, as told by Linux.
+#[derive(Debug, Clone, Copy)]
+pub struct Usage {
+    /// Seconds of processor since it started.
+    pub processor: f64,
+    /// Megabytes it has in memory now.
+    pub memory: f64,
+}
+
+impl Usage {
+    /// `None` on the systems that do not tell it.
+    pub fn of(process: u32) -> Option<Self> {
+        const TICKS_PER_SECOND: f64 = 100.0;
+        let read = |file| std::fs::read_to_string(format!("/proc/{process}/{file}")).ok();
+        // The name of the program comes first, and may contain spaces.
+        let times = read("stat")?;
+        let times: Vec<&str> = times.rsplit_once(')')?.1.split_whitespace().collect();
+        let ticks = |field: usize| times.get(field)?.parse::<f64>().ok();
+        let status = read("status")?;
+        let memory = status
+            .lines()
+            .find_map(|line| line.strip_prefix("VmRSS:"))?;
+        let kilobytes: f64 = memory.trim().strip_suffix("kB")?.trim().parse().ok()?;
+        Some(Self {
+            processor: (ticks(11)? + ticks(12)?) / TICKS_PER_SECOND,
+            memory: kilobytes / 1000.0,
+        })
+    }
+}
+
+/// Address whose port is free over TCP and UDP, for a program about to start.
 pub async fn free_address() -> SocketAddr {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-    listener.local_addr().unwrap()
+    loop {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        if UdpSocket::bind(address).await.is_ok() {
+            return address;
+        }
+    }
 }
 
 /// Command that gets none of the environment variables of the tests, except
@@ -74,14 +109,22 @@ impl Program {
             .kill_on_drop(true)
             .spawn()
             .unwrap();
-        let program = Self { child, admin, logs };
+        let mut program = Self { child, admin, logs };
         soon("start of the program", async {
             while TcpStream::connect(admin).await.is_err() {
+                if let Some(status) = program.child.try_wait().unwrap() {
+                    panic!("the program stopped ({status}): {}", program.read_logs());
+                }
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
         })
         .await;
         program
+    }
+
+    /// What the program consumes, apart from the tests.
+    pub fn usage(&self) -> Option<Usage> {
+        Usage::of(self.child.id()?)
     }
 
     /// Answer to `GET path`, headers included.
@@ -95,15 +138,22 @@ impl Program {
         answer
     }
 
+    /// What the program said so far, if it was kept.
+    fn read_logs(&self) -> String {
+        let logs = self.logs.as_ref();
+        logs.map_or_else(String::new, |logs| {
+            std::fs::read_to_string(logs.path()).unwrap()
+        })
+    }
+
     /// Stop the program, and return everything it said.
     pub async fn stop_and_read_logs(mut self) -> String {
-        let logs = self.logs.take().expect("the logs were not kept");
         assert!(self.stop().await.success());
-        std::fs::read_to_string(logs.path()).unwrap()
+        self.read_logs()
     }
 
     /// Ask the program to stop, as Docker, systemd and Kubernetes do.
-    pub async fn stop(mut self) -> ExitStatus {
+    pub async fn stop(&mut self) -> ExitStatus {
         let id = self.child.id().unwrap().to_string();
         let kill = Command::new("kill").args(["-TERM", &id]).status().await;
         assert!(kill.unwrap().success());

@@ -1,7 +1,8 @@
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use tokio::net::UdpSocket;
@@ -43,6 +44,8 @@ struct Stream {
     keys: Option<u8>,
     protector: Option<Protector>,
     next: Header,
+    /// Number of each packet, and when it left.
+    departures: Vec<(u16, Instant)>,
 }
 
 /// What we receive.
@@ -51,6 +54,8 @@ struct Heard {
     codecs: Vec<Codec>,
     unprotector: Option<Unprotector>,
     samples: Vec<i16>,
+    /// Number of each packet, and when it arrived.
+    arrivals: Vec<(u16, Instant)>,
     keys: String,
     /// Time of the last key: each one is repeated in several packets.
     last_key: Option<u32>,
@@ -82,6 +87,7 @@ impl PhoneAudio {
                     timestamp: 0,
                     ssrc: uuid::Uuid::new_v4().as_fields().0,
                 },
+                departures: Vec::new(),
             }),
             heard,
             listener,
@@ -194,9 +200,22 @@ impl PhoneAudio {
         self.heard.lock().keys.clone()
     }
 
-    /// Forget what was heard so far.
+    /// Forget what was said and heard so far.
     pub fn forget(&self) {
-        self.heard.lock().samples.clear();
+        self.stream.lock().departures.clear();
+        let mut heard = self.heard.lock();
+        heard.samples.clear();
+        heard.arrivals.clear();
+    }
+
+    /// Time that each packet took from here to `other`. `None` for those that
+    /// did not arrive.
+    pub fn delays_to(&self, other: &Self) -> Vec<Option<Duration>> {
+        let arrivals: HashMap<u16, Instant> = other.heard.lock().arrivals.iter().copied().collect();
+        let stream = self.stream.lock();
+        let delay =
+            |(number, left): &(u16, Instant)| Some(arrivals.get(number)?.duration_since(*left));
+        stream.departures.iter().map(delay).collect()
     }
 
     pub fn samples(&self) -> Vec<i16> {
@@ -247,6 +266,7 @@ impl PhoneAudio {
 impl Stream {
     fn packet(&mut self, number: u8, samples: u32, payload: &[u8]) -> (Vec<u8>, SocketAddr) {
         self.next.payload_type = number;
+        self.departures.push((self.next.sequence, Instant::now()));
         let mut packet = self.next.with_payload(payload);
         self.next.marker = false;
         self.next.sequence = self.next.sequence.wrapping_add(1);
@@ -276,6 +296,24 @@ pub async fn exchange(
     tokio::join!(speak(one, first.1), speak(two, second.1));
     tokio::time::sleep(ON_ITS_WAY).await;
     (one.samples(), two.samples())
+}
+
+/// Both parties speak at the same time, 20 ms after 20 ms. Returns the time
+/// that each packet took, or `None` if it was still not there after `patience`.
+pub async fn time_exchange(
+    first: &PhoneCall,
+    second: &PhoneCall,
+    duration: Duration,
+    patience: Duration,
+) -> Vec<Option<Duration>> {
+    let (one, two) = (first.audio(), second.audio());
+    one.forget();
+    two.forget();
+    let frames = duration.as_millis() as usize / 20;
+    let speech = || std::iter::repeat_n(vec![1000; FRAME], frames);
+    tokio::join!(speak(one, speech()), speak(two, speech()));
+    tokio::time::sleep(patience).await;
+    [one.delays_to(two), two.delays_to(one)].concat()
 }
 
 /// One party speaks. Returns what it heard meanwhile.
@@ -322,6 +360,7 @@ impl Heard {
         let Some((header, start)) = Header::parse(&packet) else {
             return;
         };
+        self.arrivals.push((header.sequence, Instant::now()));
         let payload = &packet[start..];
         let number = header.payload_type;
         let Some(codec) = self.codecs.iter().find(|c| c.payload_type == number) else {

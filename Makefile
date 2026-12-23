@@ -3,7 +3,7 @@ CARGO ?= cargo
 MIN_COVERAGE ?= 90
 
 .DEFAULT_GOAL := help
-.PHONY: help bootstrap build fmt lint test behaviour test-integration coverage audit load voice up down
+.PHONY: help bootstrap build fmt lint test behaviour test-integration coverage audit load fuzz voice up down
 
 help: ## Show this list
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / { printf "  %-18s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -39,8 +39,14 @@ coverage: ## Run every test, and measure what they cover
 audit: ## Check the dependencies: vulnerabilities, licenses, origin
 	$(CARGO) deny --all-features check
 
-load: ## Measure how many conversations this machine can carry
-	$(CARGO) run --release -p voip-testkit --example load -- $(or $(CALLS),200) $(or $(SECONDS),15)
+load: ## Measure what a server can carry: ONLY=conversations SECONDS=10
+	$(CARGO) bench -p voip-signalling --locked --bench load -- $(or $(ONLY),everything) $(SECONDS)
+
+# Built without optimisation, to notice the overflows too.
+fuzz: ## Attack the services with damaged messages: SECONDS=60 SEED=1
+	FUZZ_SECONDS=$(or $(SECONDS),60) FUZZ_SEED=$(or $(SEED),$(shell date +%s)) $(CARGO) test --locked \
+		-p voip-signalling -p voip-api --test hostile_messages --test hostile_network \
+		--test concurrency --test rest -- damaged hostile restless --nocapture
 
 voice: ## Make a call with recorded voices, and keep what each party heard
 	$(CARGO) run -p voip-testkit --example voice -- $(or $(FOLDER),target/voice)

@@ -25,7 +25,7 @@ async fn it_answers_until_it_is_asked_to_stop() {
         ("JWT_SECRET", SECRET),
         ("LOG_LEVEL", "warn"),
     ];
-    let program = Program::start(PROGRAM, &variables, address).await;
+    let mut program = Program::start(PROGRAM, &variables, address).await;
     let info = program.get("/info").await;
     assert!(info.contains(voip_common::VERSION), "{info}");
     assert!(program.stop().await.success());

@@ -4,6 +4,7 @@
 //! | File          | Role                                                    |
 //! |---------------|---------------------------------------------------------|
 //! | `platform`    | The service, started for one test                       |
+//! | `server`      | The same, as a program of its own, to measure it        |
 //! | `phone`       | A softphone: registers, calls, answers                  |
 //! | `call`        | A call, seen by one phone: hold, transfer, keys         |
 //! | `audio`       | What the phone sends and hears, encrypted or not        |
@@ -22,17 +23,20 @@ mod phone;
 mod platform;
 mod program;
 pub mod raw;
+mod server;
 mod tone;
 mod voice;
 
 use std::future::Future;
 use std::time::Duration;
 
+pub use audio::time_exchange;
 pub use call::PhoneCall;
 pub use certificate::Certificate;
 pub use phone::{Phone, PhoneSettings};
-pub use platform::{free_port, Platform, DOMAIN};
-pub use program::{free_address, isolated, Program};
+pub use platform::{accounts, conversation, free_port, Platform, DOMAIN};
+pub use program::{free_address, isolated, Program, Usage};
+pub use server::Server;
 pub use tone::{assert_they_talk, energy_at, exchange_tones};
 pub use voice::{assert_clear, exchange_voices, exchange_with_echo, fidelity, save, Voice};
 pub use voip_media::sdp::Codec;
