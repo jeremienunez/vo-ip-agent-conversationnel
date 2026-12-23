@@ -45,6 +45,8 @@ pub struct Switchboard {
     pub calls: Vec<Call>,
     /// Status given to the last phone that tried to register.
     pub registration: Option<u16>,
+    /// What each person heard when voices were last exchanged.
+    pub heard: Vec<(Person, Vec<i16>)>,
 }
 
 impl Switchboard {

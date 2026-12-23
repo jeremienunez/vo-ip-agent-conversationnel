@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Recorded voices in the tests, compared with what each party hears: same or
+  different audio formats, encryption, hold, transfer, and an echo by SIPp
+- `make voice` makes such a call and keeps the sound of both sides
+
 ## [0.2.0] - 2026-12-23
 
 First version that carries calls.

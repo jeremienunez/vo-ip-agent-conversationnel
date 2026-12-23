@@ -17,7 +17,12 @@
 
 `crates/testkit` fournit le serveur et les téléphones de ces tests. Ils utilisent les mêmes piles que le serveur : une erreur commise des deux côtés leur échapperait. C'est la raison d'être des tests SIPp.
 
-Le son est vérifié pour de bon : chaque téléphone émet une note différente, et le test cherche dans ce qu'il reçoit la note de l'autre.
+Le son est vérifié pour de bon, de deux façons :
+
+- **Des notes**, dans la plupart des tests : chaque téléphone émet la sienne, et le test cherche dans ce qu'il reçoit celle de l'autre.
+- **De vraies voix**, dans `features/voice.feature` : une phrase en français et une en anglais, dites en même temps. Chacun doit recevoir la voix de l'autre en entier, sans qu'il manque 20 ms, et presque identique à l'enregistrement (plus de 30 dB). SIPp fait aussi l'écho d'une voix, pour qu'un programme extérieur soit à l'autre bout.
+
+`make voice` passe un tel appel et garde ce que chacun a dit et entendu dans `target/voice`, à écouter avec n'importe quel lecteur. Les voix viennent de l'Open Speech Repository (`crates/testkit/voices/`).
 
 ## Les scénarios (BDD)
 
@@ -38,6 +43,7 @@ Scenario: The new person does not take the call
 | `hold.feature` | Mettre en attente, reprendre | `steps/hold.rs` |
 | `transfer.feature` | Transférer, avec ou sans annonce | `steps/transfer.rs` |
 | `privacy.feature` | Chiffrement | `steps/privacy.rs` |
+| `voice.feature` | De vraies voix, dans les deux sens | `steps/voice.rs` |
 
 `make behaviour` les joue et affiche chaque phrase ; `make test` et la CI les jouent aussi. Une phrase que personne ne comprend est un échec.
 

@@ -1,7 +1,7 @@
 use std::f32::consts::TAU;
 use std::time::Duration;
 
-use crate::audio::FRAME;
+use crate::audio::{exchange, FRAME};
 use crate::PhoneCall;
 
 const SAMPLE_RATE: f32 = 8000.0;
@@ -13,26 +13,19 @@ pub async fn exchange_tones(
     second: (&PhoneCall, f32),
     duration: Duration,
 ) -> (Vec<i16>, Vec<i16>) {
-    first.0.audio().forget();
-    second.0.audio().forget();
-    tokio::join!(send(first, duration), send(second, duration));
-    // What is still on its way.
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    (first.0.audio().samples(), second.0.audio().samples())
+    let (one, two) = (tone(first.1, duration), tone(second.1, duration));
+    exchange((first.0, one), (second.0, two)).await
 }
 
-async fn send((call, hz): (&PhoneCall, f32), duration: Duration) {
-    let mut ticker = tokio::time::interval(Duration::from_millis(20));
-    for frame in 0..(duration.as_millis() as usize / 20) {
-        ticker.tick().await;
-        let samples: Vec<i16> = (0..FRAME)
-            .map(|i| {
-                let time = (frame * FRAME + i) as f32 / SAMPLE_RATE;
-                ((time * hz * TAU).sin() * 10_000.0) as i16
-            })
-            .collect();
-        call.audio().say(&samples).await;
-    }
+/// A tone, by pieces of 20 ms.
+fn tone(hz: f32, duration: Duration) -> impl Iterator<Item = Vec<i16>> {
+    (0..duration.as_millis() as usize / 20).map(move |frame| {
+        let sample = |i| {
+            let time = (frame * FRAME + i) as f32 / SAMPLE_RATE;
+            ((time * hz * TAU).sin() * 10_000.0) as i16
+        };
+        (0..FRAME).map(sample).collect()
+    })
 }
 
 /// Check that both parties hear each other, and not themselves.

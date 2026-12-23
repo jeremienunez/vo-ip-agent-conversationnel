@@ -185,6 +185,7 @@ The most useful ones:
 make help               # every command
 make lint               # format, Clippy, documentation
 make test               # what needs nothing installed, real calls included
+make voice              # a call with recorded voices, to listen to
 make behaviour          # the scenarios of features/, sentence by sentence
 make coverage           # every test, with PostgreSQL, NATS and SIPp
 make audit              # vulnerabilities and licenses of the dependencies
