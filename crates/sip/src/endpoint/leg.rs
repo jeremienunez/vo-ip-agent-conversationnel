@@ -131,7 +131,8 @@ impl CallLeg {
         Ok(())
     }
 
-    /// Answer the call with this session description.
+    /// Answer the call with this session description. The caller is no longer a
+    /// stranger: their next messages are always read.
     pub async fn accept(&self, sdp: &str) -> Result<(), LegError> {
         let invite = {
             let mut phase = self.inner.phase.lock();
@@ -147,6 +148,7 @@ impl CallLeg {
             };
             invite
         };
+        invite.welcome_sender();
         let mut response = self
             .complete(invite.request.response(StatusCode::OK))
             .with_body(SDP, sdp);

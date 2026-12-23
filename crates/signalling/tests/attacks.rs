@@ -6,7 +6,7 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpSocket, TcpStream};
 use tokio::task::JoinSet;
-use tokio::time::timeout;
+use tokio::time::{interval, sleep, timeout};
 
 use voip_testkit::raw::{authorization, parameter, RawPhone};
 use voip_testkit::{assert_they_talk, PhoneSettings, Platform, Protocol};
@@ -252,4 +252,59 @@ async fn a_stranger_cannot_take_every_connection() {
     })
     .await
     .expect("the connections closed are still counted");
+}
+
+/// Whoever sends more than the service can read would keep everyone waiting.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_flood_does_not_silence_the_subscribers() {
+    let platform = Platform::start().await;
+    let alice = platform.registered("alice").await;
+    let mut bob = platform.registered("bob").await;
+    // Twenty thousand requests per second.
+    let mut strangers = JoinSet::new();
+    for _ in 0..4 {
+        let phone = RawPhone::at(STRANGER, platform.sip_addr, "mallory").await;
+        strangers.spawn(async move {
+            let mut ticker = interval(Duration::from_millis(10));
+            loop {
+                ticker.tick().await;
+                for _ in 0..50 {
+                    phone.send(phone.request("INVITE", "alice", None)).await;
+                }
+            }
+        });
+    }
+    sleep(Duration::from_millis(500)).await;
+    for _ in 0..5 {
+        let (alice_call, bob_call) = platform.conversation(&alice, &mut bob).await;
+        assert_they_talk(&alice_call, &bob_call).await;
+        alice_call.hang_up().await;
+        bob_call.ended().await;
+    }
+    // Neither does it shut out those who arrive from somewhere else.
+    let elsewhere = Ipv4Addr::new(127, 0, 0, 3).into();
+    let carol = RawPhone::at(elsewhere, platform.sip_addr, "carol").await;
+    let accepted = attempt(&carol, "carol", "carol-pw").await;
+    assert!(accepted.starts_with("SIP/2.0 200"), "{accepted}");
+    strangers.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_that_floods_is_closed() {
+    let platform = Platform::start().await;
+    let mut stream = connect(STRANGER, &platform).await.unwrap();
+    let phone = RawPhone::at(STRANGER, platform.sip_addr, "mallory").await;
+    let request = phone.request("OPTIONS", "", None).replace("/UDP", "/TCP");
+    let flood = async {
+        // Writing fails once the server has closed the connection.
+        while stream.write_all(request.as_bytes()).await.is_ok() {}
+    };
+    timeout(Duration::from_secs(20), flood)
+        .await
+        .expect("the connection is still open");
+    // Those who proved who they are do not notice.
+    let alice = platform.registered("alice").await;
+    let mut bob = platform.registered("bob").await;
+    let (alice_call, bob_call) = platform.conversation(&alice, &mut bob).await;
+    assert_they_talk(&alice_call, &bob_call).await;
 }

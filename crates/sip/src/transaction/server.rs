@@ -61,6 +61,11 @@ impl ServerTransaction {
         self.respond(self.request.response(status)).await;
     }
 
+    /// The sender proved who they are: their next messages are always read.
+    pub fn welcome_sender(&self) {
+        self.shared.transport.welcome(self.peer);
+    }
+
     /// Answer once and forget the request. If the answer is lost, the other
     /// party sends its request again, and gets another one.
     ///

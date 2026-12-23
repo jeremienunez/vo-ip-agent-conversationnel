@@ -93,6 +93,7 @@ impl Registrar {
             }
             Identity::Unavailable => return refuse(StatusCode::SERVICE_UNAVAILABLE, "error"),
         };
+        transaction.welcome_sender();
 
         // A subscriber may only register phones for their own address.
         let Some(address) = request.to().ok().and_then(|to| subscriber(&to.uri)) else {

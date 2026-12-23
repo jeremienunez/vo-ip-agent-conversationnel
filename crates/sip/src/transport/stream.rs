@@ -46,6 +46,9 @@ pub(super) async fn accept(
                 continue;
             }
         };
+        if !shared.pace.allows(address.ip()) {
+            continue;
+        }
         let Some(place) = shared.places.take(address.ip()) else {
             debug!(%address, "too many connections, one was refused");
             continue;
@@ -172,6 +175,9 @@ where
                         write(&mut stream, b"\r\n").await?;
                         continue;
                     };
+                    if !shared.pace.allows(peer.address.ip()) {
+                        return Err(io::Error::other("a stranger sends too much"));
+                    }
                     match shared.read(&message, peer) {
                         Ok(received) => {
                             // Waiting here slows this sender down, not the others.

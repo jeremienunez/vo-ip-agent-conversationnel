@@ -1,11 +1,13 @@
 //! Shares out the connections, so that one address cannot take them all.
 
 use std::collections::HashMap;
-use std::net::{IpAddr, Ipv6Addr};
+use std::net::IpAddr;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
 use tracing::warn;
+
+use super::network;
 
 /// The connections that may be open at the same time.
 pub(super) struct Places {
@@ -72,14 +74,6 @@ impl Drop for Place {
                 taken.by_source.remove(&self.source);
             }
         }
-    }
-}
-
-/// An IPv6 subscriber owns a whole /64: changing address inside it is free.
-fn network(address: IpAddr) -> IpAddr {
-    match address.to_canonical() {
-        IpAddr::V6(ip) => Ipv6Addr::from_bits(ip.to_bits() & !u128::from(u64::MAX)).into(),
-        ip => ip,
     }
 }
 

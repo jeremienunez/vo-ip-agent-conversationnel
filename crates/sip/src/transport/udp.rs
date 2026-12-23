@@ -37,7 +37,7 @@ pub(super) async fn receive(shared: Arc<Shared>) {
             }
         };
         let data = &buffer[..length];
-        if is_keep_alive(data) {
+        if is_keep_alive(data) || !shared.pace.allows(address.ip()) {
             continue;
         }
         let peer = Peer {

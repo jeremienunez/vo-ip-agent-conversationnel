@@ -6,9 +6,11 @@
 //! | `stream`  | TCP and TLS connections           |
 //! | `framing` | Find the messages in a TCP stream |
 //! | `places`  | How many connections, and whose   |
+//! | `pace`    | How many messages of strangers    |
 //! | `tls`     | Certificates                      |
 
 mod framing;
+mod pace;
 mod places;
 mod stream;
 mod tls;
@@ -16,7 +18,7 @@ mod udp;
 
 use std::fmt;
 use std::io;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 
 use dashmap::DashMap;
@@ -28,6 +30,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
 use crate::message::{Message, Params, Via};
+use pace::Pace;
 use places::Places;
 
 pub use tls::{server_config, trusting_client_config, TlsError};
@@ -144,6 +147,7 @@ struct Shared {
     /// Queue of the messages to write on each open connection.
     connections: DashMap<Peer, mpsc::Sender<Arc<[u8]>>>,
     places: Arc<Places>,
+    pace: Pace,
     received: mpsc::Sender<Received>,
     tls_client: Option<Arc<rustls::ClientConfig>>,
     advertised: SocketAddr,
@@ -174,6 +178,7 @@ impl Transport {
             udp,
             connections: DashMap::new(),
             places: Places::new(MAX_CONNECTIONS, MAX_CONNECTIONS_PER_SOURCE),
+            pace: Pace::new(),
             received: received_tx,
             tls_client: config.tls_client,
             advertised: SocketAddr::new(config.advertised_ip, port),
@@ -212,6 +217,7 @@ impl Transport {
 
     /// Send a request, opening a connection if there is none.
     pub async fn send(&self, peer: Peer, data: &Arc<[u8]>) -> Result<(), TransportError> {
+        self.welcome(peer);
         match self.reply(peer, data).await {
             Err(TransportError::NotConnected(_)) => {
                 stream::connect(&self.shared, peer).await?;
@@ -240,6 +246,12 @@ impl Transport {
                 mpsc::error::TrySendError::Full(_) => TransportError::Congested(peer),
                 mpsc::error::TrySendError::Closed(_) => TransportError::NotConnected(peer),
             })
+    }
+
+    /// Never ignore what comes from the address of `peer`: someone there proved
+    /// who they are.
+    pub fn welcome(&self, peer: Peer) {
+        self.shared.pace.welcome(peer.address.ip());
     }
 
     /// Resolves once [`Self::stop`] was called.
@@ -280,5 +292,13 @@ impl Shared {
                 debug!(%peer, %error, "message refused");
                 error.reply.map(|reply| reply.to_bytes())
             })
+    }
+}
+
+/// An IPv6 subscriber owns a whole /64: changing address inside it is free.
+fn network(address: IpAddr) -> IpAddr {
+    match address.to_canonical() {
+        IpAddr::V6(ip) => Ipv6Addr::from_bits(ip.to_bits() & !u128::from(u64::MAX)).into(),
+        ip => ip,
     }
 }
