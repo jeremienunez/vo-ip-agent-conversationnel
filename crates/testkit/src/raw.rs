@@ -42,7 +42,7 @@ impl RawPhone {
     /// A new request, to the server or to one of its subscribers.
     pub fn request(&self, method: &str, callee: &str, authorization: Option<&str>) -> String {
         let user = &self.user;
-        let me = self.socket.local_addr().unwrap();
+        let me = self.address();
         let (branch, tag, call_id) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         let (uri, to) = if callee.is_empty() {
             (DOMAIN.to_string(), format!("{user}@{DOMAIN}"))
@@ -66,8 +66,12 @@ impl RawPhone {
         )
     }
 
-    pub async fn send(&self, message: &str) {
-        self.socket.send(message.as_bytes()).await.unwrap();
+    pub async fn send(&self, message: impl AsRef<[u8]>) {
+        self.socket.send(message.as_ref()).await.unwrap();
+    }
+
+    pub fn address(&self) -> SocketAddr {
+        self.socket.local_addr().unwrap()
     }
 
     /// Next message received. `None` when nothing comes.
@@ -81,7 +85,8 @@ impl RawPhone {
             .await
             .ok()?
             .unwrap();
-        Some(String::from_utf8(buffer[..length].to_vec()).unwrap())
+        // A body may contain anything.
+        Some(String::from_utf8_lossy(&buffer[..length]).into_owned())
     }
 }
 
@@ -97,17 +102,29 @@ fn md5_hex(text: &str) -> String {
         .collect()
 }
 
-/// Answer of `user` to `challenge` (RFC 2617 §3.2.2).
+/// Answer of `user` to `challenge`, to register.
 pub fn authorization(user: &str, password: &str, challenge: &str, count: &str) -> String {
+    let target = ("REGISTER", format!("sip:{DOMAIN}"));
+    proof(user, password, challenge, count, target)
+}
+
+/// Answer of `user` to `challenge` (RFC 2617 §3.2.2), for a method and an
+/// address.
+pub fn proof(
+    user: &str,
+    password: &str,
+    challenge: &str,
+    count: &str,
+    (method, uri): (&str, String),
+) -> String {
     let (nonce, opaque) = (
         parameter(challenge, "nonce"),
         parameter(challenge, "opaque"),
     );
-    let uri = format!("sip:{DOMAIN}");
     let response = md5_hex(&format!(
         "{}:{nonce}:{count}:cafe:auth:{}",
         ha1(user, DOMAIN, password),
-        md5_hex(&format!("REGISTER:{uri}"))
+        md5_hex(&format!("{method}:{uri}"))
     ));
     format!(
         "Digest username=\"{user}\", realm=\"{DOMAIN}\", nonce=\"{nonce}\", uri=\"{uri}\", \

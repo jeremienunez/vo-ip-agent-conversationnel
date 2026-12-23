@@ -7,6 +7,9 @@ use super::{Message, Method, ParseError, Request, Response, SipUri, StatusCode};
 
 /// More headers than any real phone sends.
 const MAX_HEADERS: usize = 128;
+/// Proxies that a message may go through: the usual `Max-Forwards`. Each request
+/// of the dialog repeats their list.
+const MAX_HOPS: usize = 70;
 
 pub(super) fn parse(data: &[u8]) -> Result<Message, ParseError> {
     let (head, body) = split_head(data).ok_or(ParseError::new("the headers do not end"))?;
@@ -46,6 +49,12 @@ fn parse_headers(text: &str) -> Result<Headers, ParseError> {
             return Err(ParseError::new("too many headers"));
         }
         headers.push(full_name(name).to_string(), value.trim());
+    }
+    if [headers::VIA, headers::RECORD_ROUTE]
+        .into_iter()
+        .any(|name| headers.list(name).count() > MAX_HOPS)
+    {
+        return Err(ParseError::new("too many hops"));
     }
     Ok(headers)
 }
@@ -226,6 +235,8 @@ mod tests {
         refused(&INVITE.replace("l: 5", "l: -1"));
         let many = "X: 1\r\n".repeat(MAX_HEADERS + 1);
         refused(&INVITE.replace("Max-Forwards: 70\r\n", &many));
+        let long = format!("Record-Route: {}\r\n", "<sip:h>,".repeat(MAX_HOPS + 1));
+        refused(&INVITE.replace("Max-Forwards: 70\r\n", &long));
     }
 
     proptest! {

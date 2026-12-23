@@ -74,7 +74,22 @@ impl Platform {
 
     /// Wait until the exported metrics contain `line`.
     pub async fn wait_for_metric(&self, line: &str) {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        self.wait_for_metric_within(line, Duration::from_secs(5))
+            .await;
+    }
+
+    /// Wait until every call is over and its audio ports are free again. A
+    /// phone that disappeared is given a few seconds, several times, but never
+    /// the 32 seconds after which SIP gives up.
+    pub async fn wait_for_silence(&self) {
+        for line in ["voip_calls_active_total 0", "voip_media_sessions_active 0"] {
+            self.wait_for_metric_within(line, Duration::from_secs(20))
+                .await;
+        }
+    }
+
+    async fn wait_for_metric_within(&self, line: &str, patience: Duration) {
+        let deadline = Instant::now() + patience;
         while !self.metrics.export().lines().any(|found| found == line) {
             assert!(
                 Instant::now() < deadline,

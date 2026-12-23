@@ -11,11 +11,13 @@
 //! | `voice`       | Recorded voices, compared with what was heard           |
 //! | `program`     | One of our programs, run as in production              |
 //! | `raw`         | Requests written by hand                                |
+//! | `damage`      | Damaged messages, to see what they break                |
 //! | `certificate` | Certificate of the service, for the calls over TLS      |
 
 mod audio;
 mod call;
 mod certificate;
+pub mod damage;
 mod phone;
 mod platform;
 mod program;
