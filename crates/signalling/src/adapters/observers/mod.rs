@@ -22,7 +22,7 @@ use voip_core::ports::{Notice, Observer};
 
 pub use backlog::Backlog;
 pub use broadcast::Broadcast;
-pub use event::{event_type, timestamp, to_event};
+pub use event::{event_type, to_event};
 pub use event_bus::EventPublisher;
 pub use journal::CallJournal;
 pub use metrics::CallMetrics;

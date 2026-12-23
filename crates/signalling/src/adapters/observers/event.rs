@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
+use voip_common::dates::{rfc3339, to_timestamp};
 use voip_common::proto::common::{Event, EventType};
 use voip_common::telemetry::current_trace_id;
 use voip_core::domain::{Call, Phone};
@@ -43,19 +44,11 @@ pub fn to_event(notice: &Notice, service: &str) -> Event {
     Event {
         id: Uuid::now_v7().to_string(),
         r#type: event_type(notice).into(),
-        timestamp: Some(timestamp(Utc::now())),
+        timestamp: Some(to_timestamp(OffsetDateTime::now_utc())),
         service: service.to_string(),
         correlation_id: correlation_id.to_string(),
         metadata,
         payload: Vec::new(),
-    }
-}
-
-/// Protobuf form of a date.
-pub fn timestamp(date: DateTime<Utc>) -> prost_types::Timestamp {
-    prost_types::Timestamp {
-        seconds: date.timestamp(),
-        nanos: i32::try_from(date.timestamp_subsec_nanos()).unwrap_or_default(),
     }
 }
 
@@ -77,7 +70,7 @@ fn describe_call(call: &Call) -> Vec<(&'static str, String)> {
         details.push(("reason", reason.clone()));
     }
     if let (Some(answered), Some(ended)) = (call.answered_at, call.ended_at) {
-        let duration = (ended - answered).num_milliseconds();
+        let duration = (ended - answered).whole_milliseconds();
         details.push(("duration_ms", duration.to_string()));
     }
     details
@@ -88,7 +81,7 @@ fn describe_phone(phone: &Phone) -> Vec<(&'static str, String)> {
         ("registration_id", phone.id.to_string()),
         ("user", phone.user.clone()),
         ("source_ip", phone.contact.source.ip().to_string()),
-        ("expires_at", phone.expires_at.to_rfc3339()),
+        ("expires_at", rfc3339(phone.expires_at)),
     ]
 }
 

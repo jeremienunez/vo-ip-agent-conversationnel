@@ -1,6 +1,7 @@
-use chrono::Utc;
 use serde::Serialize;
+use time::OffsetDateTime;
 
+use voip_common::dates::rfc3339;
 use voip_common::proto::common::SipUri;
 use voip_common::proto::sip as pb;
 use voip_common::storage::CallRecord;
@@ -99,7 +100,7 @@ impl From<pb::Call> for CallView {
 impl From<CallRecord> for CallView {
     fn from(call: CallRecord) -> Self {
         let duration = call.answered_at.map(|answered_at| {
-            let end = call.ended_at.unwrap_or_else(Utc::now);
+            let end = call.ended_at.unwrap_or_else(OffsetDateTime::now_utc);
             (end - answered_at).as_seconds_f64()
         });
         let measured =
@@ -112,9 +113,9 @@ impl From<CallRecord> for CallView {
             transferred_to: call.transferred_to,
             direction: call.direction,
             state: call.outcome,
-            started_at: Some(call.started_at.to_rfc3339()),
-            answered_at: call.answered_at.map(|date| date.to_rfc3339()),
-            ended_at: call.ended_at.map(|date| date.to_rfc3339()),
+            started_at: Some(rfc3339(call.started_at)),
+            answered_at: call.answered_at.map(rfc3339),
+            ended_at: call.ended_at.map(rfc3339),
             duration_seconds: duration,
             codec: call.codec,
             sip_status: call.sip_status,

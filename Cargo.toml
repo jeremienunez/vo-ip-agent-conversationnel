@@ -11,6 +11,8 @@ members = [
 resolver = "2"
 
 [workspace.package]
+version = "0.1.0"
+publish = false
 edition = "2021"
 license = "MIT"
 rust-version = "1.95"
@@ -37,7 +39,7 @@ tower = "0.5"
 # Without `nkeys`: the services log in with a password or a token, and it brings
 # a curve25519-dalek affected by RUSTSEC-2026-0620
 async-nats = { version = "0.47", default-features = false, features = ["nuid", "ring"] }
-sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "chrono", "macros", "migrate"] }
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "time", "macros", "migrate"] }
 
 # Cryptographic primitives. The protocols built on them (Digest, SRTP, JWT) are
 # ours; the primitives themselves are better left to reviewed code.
@@ -61,7 +63,6 @@ tracing-opentelemetry = "0.33"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json", "time"] }
 
 # Utilities
-chrono = { version = "0.4", features = ["serde"] }
 dashmap = "6.1"
 hostname = "0.4"
 parking_lot = "0.12"
@@ -69,6 +70,7 @@ percent-encoding = "2.3"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "1.0"
+time = { version = "0.3", features = ["formatting", "parsing", "serde"] }
 uuid = { version = "1.11", features = ["serde", "v4", "v7"] }
 
 # Tests

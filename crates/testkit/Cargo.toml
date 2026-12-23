@@ -1,8 +1,8 @@
 [package]
 name = "voip-testkit"
-version = "0.1.0"
+version.workspace = true
 description = "Signalling service and softphones for the integration tests"
-publish = false
+publish.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true

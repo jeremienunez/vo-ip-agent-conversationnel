@@ -1,19 +1,18 @@
-use chrono::Utc;
+use time::OffsetDateTime;
 
+use voip_common::dates::to_timestamp;
 use voip_common::proto::common as common_pb;
 use voip_common::proto::sip as pb;
 use voip_common::VoipError;
 use voip_core::domain::{Address, Call, CallOrigin, CallQuality, CallState, HomeDomain, Phone};
 use voip_core::CoreError;
 
-use crate::adapters::observers::timestamp;
-
 pub fn call(call: Call) -> pb::Call {
     let duration = call.answered_at.map(|answered_at| {
-        let elapsed = call.ended_at.unwrap_or_else(Utc::now) - answered_at;
+        let elapsed = call.ended_at.unwrap_or_else(OffsetDateTime::now_utc) - answered_at;
         prost_types::Duration {
-            seconds: elapsed.num_seconds(),
-            nanos: elapsed.subsec_nanos(),
+            seconds: elapsed.whole_seconds(),
+            nanos: elapsed.subsec_nanoseconds(),
         }
     });
     let (transferred_by, transferred_to) = match call.transfer {
@@ -34,8 +33,8 @@ pub fn call(call: Call) -> pb::Call {
             CallOrigin::Api => pb::CallDirection::DirectionOutbound,
         }
         .into(),
-        started_at: Some(timestamp(call.started_at)),
-        answered_at: call.answered_at.map(timestamp),
+        started_at: Some(to_timestamp(call.started_at)),
+        answered_at: call.answered_at.map(to_timestamp),
         duration,
         codecs: codecs(call.codec),
         qos: call.quality.map(quality),
@@ -69,8 +68,8 @@ pub fn registration(phone: Phone, home: &HomeDomain) -> pb::Registration {
         id: phone.id.to_string(),
         uri: Some(uri(home.address_of(&phone.user))),
         contact: phone.contact.uri,
-        registered_at: Some(timestamp(phone.registered_at)),
-        expires_at: Some(timestamp(phone.expires_at)),
+        registered_at: Some(to_timestamp(phone.registered_at)),
+        expires_at: Some(to_timestamp(phone.expires_at)),
         user_agent: phone.contact.user_agent.unwrap_or_default(),
         source_ip: phone.contact.source.ip().to_string(),
     }

@@ -1,6 +1,7 @@
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
+use voip_common::dates::to_timestamp;
 use voip_common::proto::common as common_pb;
 use voip_common::proto::sip as pb;
 use voip_common::proto::sip::sip_service_server::SipService;
@@ -11,7 +12,6 @@ use voip_core::domain::{Address, Call};
 use super::follow::{self, EventStream};
 use super::paging::paginate;
 use super::{convert, ControlApi};
-use crate::adapters::observers::timestamp;
 
 #[tonic::async_trait]
 impl SipService for ControlApi {
@@ -162,7 +162,7 @@ impl SipService for ControlApi {
             active_calls: count(self.registry.len()),
             registrations: count(self.phones.all().len()),
             media_sessions: count(self.calls.conversations()),
-            started_at: Some(timestamp(self.started_at)),
+            started_at: Some(to_timestamp(self.started_at)),
         }))
     }
 

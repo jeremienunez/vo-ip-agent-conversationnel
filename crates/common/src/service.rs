@@ -1,6 +1,6 @@
 //! Start and stop of a service.
 
-use chrono::{DateTime, Utc};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::config::ServiceConfig;
@@ -13,7 +13,7 @@ pub struct ServiceInfo {
     pub name: String,
     pub version: String,
     pub instance_id: Uuid,
-    pub started_at: DateTime<Utc>,
+    pub started_at: OffsetDateTime,
     pub environment: String,
     pub hostname: String,
 }
@@ -25,7 +25,7 @@ impl ServiceInfo {
             name: name.to_string(),
             version: VERSION.to_string(),
             instance_id: Uuid::new_v4(),
-            started_at: Utc::now(),
+            started_at: OffsetDateTime::now_utc(),
             environment: environment.to_string(),
             hostname: hostname.unwrap_or_else(|_| "unknown".to_string()),
         }

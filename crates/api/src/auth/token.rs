@@ -1,9 +1,9 @@
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as BASE64;
 use base64::Engine;
-use chrono::Utc;
 use hmac::{Hmac, Mac};
 use serde::Deserialize;
 use sha2::Sha256;
+use time::OffsetDateTime;
 
 use voip_common::{Result, VoipError};
 
@@ -44,7 +44,7 @@ impl JwtKeys {
 
     /// Issue a token valid for `ttl_secs`.
     pub fn issue(&self, subject: &str, role: Role, ttl_secs: u32) -> Result<String> {
-        let now = Utc::now().timestamp();
+        let now = OffsetDateTime::now_utc().unix_timestamp();
         self.sign(&Claims {
             sub: subject.to_string(),
             role,
@@ -59,7 +59,7 @@ impl JwtKeys {
     pub fn verify(&self, token: &str) -> Result<Claims> {
         self.read(token)
             .filter(|claims| claims.iss == ISSUER)
-            .filter(|claims| claims.exp > Utc::now().timestamp() - LEEWAY_SECS)
+            .filter(|claims| claims.exp > OffsetDateTime::now_utc().unix_timestamp() - LEEWAY_SECS)
             .ok_or_else(|| VoipError::Auth("invalid or expired token".into()))
     }
 
@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn expired_tokens_and_those_of_others_are_refused() {
-        let now = Utc::now().timestamp();
+        let now = OffsetDateTime::now_utc().unix_timestamp();
         for (iss, exp, accepted) in [
             (ISSUER, now + 60, true),
             (ISSUER, now - 60, false),

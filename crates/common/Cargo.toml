@@ -1,14 +1,14 @@
 [package]
 name = "voip-common"
-version = "0.1.0"
+version.workspace = true
 description = "Settings, storage, events, telemetry and gRPC contracts shared by the services"
+publish.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
 [dependencies]
 async-nats = { workspace = true }
-chrono = { workspace = true }
 hostname = { workspace = true }
 md-5 = { workspace = true }
 opentelemetry = { workspace = true }
@@ -23,6 +23,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
 thiserror = { workspace = true }
+time = { workspace = true }
 tokio = { workspace = true }
 tonic = { workspace = true }
 tracing = { workspace = true }
@@ -35,8 +36,8 @@ protox = { workspace = true }
 tonic-build = { workspace = true }
 
 [dev-dependencies]
-tokio-stream = { workspace = true }
 axum = { workspace = true }
+tokio-stream = { workspace = true }
 
 [lints]
 workspace = true

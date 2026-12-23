@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
+use time::OffsetDateTime;
 use tracing::{info, warn};
 
 use voip_common::Metrics;
@@ -145,7 +145,7 @@ impl Registrar {
 
 /// `<sip:alice@192.0.2.1:5060>;expires=3600`
 fn described(phone: &Phone) -> String {
-    let left = (phone.expires_at - Utc::now()).num_milliseconds();
+    let left = (phone.expires_at - OffsetDateTime::now_utc()).whole_milliseconds();
     // Rounded up: the phone must not believe that it was granted less.
     let left = left.max(0).unsigned_abs().div_ceil(1000);
     format!("<{}>;expires={left}", phone.contact.uri)

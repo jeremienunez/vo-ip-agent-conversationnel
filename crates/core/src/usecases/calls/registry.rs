@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use chrono::Utc;
 use dashmap::DashMap;
+use time::OffsetDateTime;
 use tracing::info;
 use uuid::Uuid;
 
@@ -63,7 +63,7 @@ impl CallRegistry {
         info!(call_id = %id, codec, "call answered");
         self.update(id, |call| {
             call.state = CallState::Answered;
-            call.answered_at = Some(Utc::now());
+            call.answered_at = Some(OffsetDateTime::now_utc());
             call.codec = codec;
             Some(CallEvent::Answered)
         });
@@ -98,7 +98,7 @@ impl CallRegistry {
         let Some((_, mut call)) = self.live.remove(&id) else {
             return;
         };
-        call.ended_at = Some(Utc::now());
+        call.ended_at = Some(OffsetDateTime::now_utc());
         call.sip_status = end.status;
         call.end_reason = Some(end.reason);
         call.quality = quality;

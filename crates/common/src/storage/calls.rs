@@ -1,8 +1,7 @@
 //! The call journal.
 
-use chrono::{DateTime, Utc};
-use serde::Serialize;
 use sqlx::FromRow;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::Storage;
@@ -10,11 +9,10 @@ use crate::errors::{Result, VoipError};
 use crate::paging::PageRequest;
 
 /// One row of the call journal.
-#[derive(Debug, Clone, PartialEq, Serialize, FromRow)]
+#[derive(Debug, Clone, PartialEq, FromRow)]
 pub struct CallRecord {
     pub id: Uuid,
     pub sip_call_id: String,
-    #[serde(skip)]
     pub node: String,
     pub caller: String,
     pub callee: String,
@@ -22,9 +20,9 @@ pub struct CallRecord {
     /// Who took the place of a party, after a transfer.
     pub transferred_to: Option<String>,
     pub codec: Option<String>,
-    pub started_at: DateTime<Utc>,
-    pub answered_at: Option<DateTime<Utc>>,
-    pub ended_at: Option<DateTime<Utc>>,
+    pub started_at: OffsetDateTime,
+    pub answered_at: Option<OffsetDateTime>,
+    pub ended_at: Option<OffsetDateTime>,
     pub outcome: String,
     pub sip_status: Option<i32>,
     pub end_reason: Option<String>,

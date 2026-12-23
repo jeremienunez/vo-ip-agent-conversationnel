@@ -1,8 +1,8 @@
 //! SIP terminals and their secrets.
 
-use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::FromRow;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{constraint_error, found, one_of, Storage};
@@ -20,7 +20,8 @@ pub struct Device {
     #[serde(rename = "type")]
     pub kind: String,
     pub status: String,
-    pub created_at: DateTime<Utc>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
 }
 
 /// Data needed to create a [`Device`].

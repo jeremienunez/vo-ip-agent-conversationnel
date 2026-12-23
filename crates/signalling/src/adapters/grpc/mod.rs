@@ -17,7 +17,7 @@ mod requests;
 
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
+use time::OffsetDateTime;
 
 use voip_core::domain::HomeDomain;
 use voip_core::usecases::calls::{CallRegistry, CallService};
@@ -33,5 +33,5 @@ pub struct ControlApi {
     pub notices: Arc<Broadcast>,
     pub home: HomeDomain,
     pub service_name: String,
-    pub started_at: DateTime<Utc>,
+    pub started_at: OffsetDateTime,
 }

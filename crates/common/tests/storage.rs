@@ -9,7 +9,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use chrono::{Duration, SubsecRound, Utc};
+use std::time::Duration;
+
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use voip_common::digest::ha1;
@@ -45,6 +47,13 @@ fn device(user_id: Uuid, username: &str) -> NewDevice {
     }
 }
 
+/// PostgreSQL keeps microseconds.
+fn now() -> OffsetDateTime {
+    let now = OffsetDateTime::now_utc();
+    now.replace_nanosecond(now.nanosecond() / 1000 * 1000)
+        .unwrap()
+}
+
 fn call(node: &str) -> CallRecord {
     CallRecord {
         id: Uuid::new_v4(),
@@ -55,8 +64,7 @@ fn call(node: &str) -> CallRecord {
         direction: "inbound".into(),
         transferred_to: None,
         codec: None,
-        // PostgreSQL keeps microseconds.
-        started_at: Utc::now().trunc_subsecs(6),
+        started_at: now(),
         answered_at: None,
         ended_at: None,
         outcome: "in_progress".into(),
@@ -139,8 +147,8 @@ async fn call_records_are_updated_in_place() {
     let mut record = call(&unique("node"));
     storage.save_call(&record).await.unwrap();
 
-    record.answered_at = Some(record.started_at + Duration::seconds(2));
-    record.ended_at = Some(record.started_at + Duration::seconds(62));
+    record.answered_at = Some(record.started_at + Duration::from_secs(2));
+    record.ended_at = Some(record.started_at + Duration::from_secs(62));
     record.outcome = "completed".into();
     record.codec = Some("PCMU".into());
     record.transferred_to = Some("sip:carol@pbx.test".into());

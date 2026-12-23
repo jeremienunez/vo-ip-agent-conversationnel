@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{Address, CallQuality};
@@ -42,9 +42,9 @@ pub struct Call {
     pub origin: CallOrigin,
     pub state: CallState,
     pub codec: Option<String>,
-    pub started_at: DateTime<Utc>,
-    pub answered_at: Option<DateTime<Utc>>,
-    pub ended_at: Option<DateTime<Utc>>,
+    pub started_at: OffsetDateTime,
+    pub answered_at: Option<OffsetDateTime>,
+    pub ended_at: Option<OffsetDateTime>,
     /// The last transfer.
     pub transfer: Option<Transfer>,
     /// SIP status given to the caller, when nobody answered.
@@ -112,7 +112,7 @@ impl Call {
             origin,
             state: CallState::Initiating,
             codec: None,
-            started_at: Utc::now(),
+            started_at: OffsetDateTime::now_utc(),
             answered_at: None,
             ended_at: None,
             transfer: None,
@@ -168,7 +168,7 @@ mod tests {
             CallOrigin::Phone,
         );
         assert_eq!(call.outcome(), "in_progress");
-        call.ended_at = Some(Utc::now());
+        call.ended_at = Some(OffsetDateTime::now_utc());
         for (status, expected) in [
             (486, "busy"),
             (487, "cancelled"),
@@ -179,7 +179,7 @@ mod tests {
             call.sip_status = Some(status);
             assert_eq!(call.outcome(), expected);
         }
-        call.answered_at = Some(Utc::now());
+        call.answered_at = Some(OffsetDateTime::now_utc());
         assert_eq!(call.outcome(), "completed");
     }
 }

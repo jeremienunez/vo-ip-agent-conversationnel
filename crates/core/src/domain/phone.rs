@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 
-use chrono::{DateTime, Utc};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 /// How the messages reach a phone.
@@ -39,6 +39,6 @@ pub struct Phone {
     pub id: Uuid,
     pub user: String,
     pub contact: PhoneContact,
-    pub registered_at: DateTime<Utc>,
-    pub expires_at: DateTime<Utc>,
+    pub registered_at: OffsetDateTime,
+    pub expires_at: OffsetDateTime,
 }

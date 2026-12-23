@@ -91,7 +91,7 @@ impl Observer for CallMetrics {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
+    use time::OffsetDateTime;
     use uuid::Uuid;
 
     use voip_core::domain::{Address, CallOrigin, CallQuality};
@@ -115,13 +115,13 @@ mod tests {
 
         notify(CallEvent::Started, &call);
         notify(CallEvent::Started, &call);
-        call.answered_at = Some(Utc::now());
+        call.answered_at = Some(OffsetDateTime::now_utc());
         notify(CallEvent::Answered, &call);
         let text = metrics.export();
         assert!(text.contains("voip_calls_active_total 2"), "{text}");
         assert!(text.contains("voip_media_sessions_active 1"), "{text}");
 
-        call.ended_at = Some(Utc::now());
+        call.ended_at = Some(OffsetDateTime::now_utc());
         call.quality = Some(CallQuality {
             caller: LineQuality {
                 packets_received: 10,

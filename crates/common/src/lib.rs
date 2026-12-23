@@ -13,8 +13,10 @@
 //! | `service_token` | Secret the services show each other                   |
 //! | `digest`        | Secrets of the SIP accounts                           |
 //! | `paging`        | Lists returned page by page                           |
+//! | `dates`         | Dates, as they are written for others                 |
 
 pub mod config;
+pub mod dates;
 pub mod digest;
 pub mod discovery;
 pub mod env;

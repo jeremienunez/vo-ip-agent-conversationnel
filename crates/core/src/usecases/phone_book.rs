@@ -4,8 +4,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
 use dashmap::DashMap;
+use time::OffsetDateTime;
 use tracing::info;
 use uuid::Uuid;
 
@@ -33,7 +33,7 @@ impl PhoneBook {
     /// Add or refresh a phone of `user`. The oldest one leaves when the
     /// subscriber has too many.
     pub fn register(&self, user: &str, contact: PhoneContact, lifetime: Duration) -> Phone {
-        let now = Utc::now();
+        let now = OffsetDateTime::now_utc();
         let phone = {
             let mut phones = self.phones.entry(user.to_string()).or_default();
             phones.retain(|phone| phone.expires_at > now);
@@ -92,7 +92,7 @@ impl PhoneBook {
 
     /// Phones on which `user` can be called, most recently refreshed first.
     pub fn phones_of(&self, user: &str) -> Vec<Phone> {
-        let now = Utc::now();
+        let now = OffsetDateTime::now_utc();
         self.phones
             .get(user)
             .map(|phones| {
@@ -104,7 +104,7 @@ impl PhoneBook {
 
     /// Every registered phone, ordered by user.
     pub fn all(&self) -> Vec<Phone> {
-        let now = Utc::now();
+        let now = OffsetDateTime::now_utc();
         let mut all: Vec<Phone> = self
             .phones
             .iter()
@@ -117,7 +117,7 @@ impl PhoneBook {
 
     /// Forget the phones that did not register again in time.
     pub fn purge_expired(&self) {
-        let now = Utc::now();
+        let now = OffsetDateTime::now_utc();
         let expired = |phone: &Phone| phone.expires_at <= now;
         let users: Vec<String> = self
             .phones

@@ -1,6 +1,6 @@
 use std::pin::Pin;
 
-use chrono::Utc;
+use time::OffsetDateTime;
 use tokio::sync::{broadcast, mpsc};
 use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
 use tokio_stream::wrappers::{BroadcastStream, ReceiverStream};
@@ -8,6 +8,7 @@ use tokio_stream::{Stream, StreamExt};
 use tonic::Status;
 use uuid::Uuid;
 
+use voip_common::dates::to_timestamp;
 use voip_common::proto::common as common_pb;
 use voip_common::proto::sip as pb;
 use voip_common::proto::sip::invite_event::Event as Progress;
@@ -15,7 +16,7 @@ use voip_core::domain::{Call, CallState, HomeDomain};
 use voip_core::ports::Notice;
 
 use super::convert;
-use crate::adapters::observers::{event_type, timestamp, to_event};
+use crate::adapters::observers::{event_type, to_event};
 
 pub type EventStream<T> = Pin<Box<dyn Stream<Item = Result<T, Status>> + Send>>;
 
@@ -140,6 +141,6 @@ fn invite_event(id: Uuid, event: Progress) -> pb::InviteEvent {
             sip_call_id: id.to_string(),
             correlation_id: id.to_string(),
         }),
-        timestamp: Some(timestamp(Utc::now())),
+        timestamp: Some(to_timestamp(OffsetDateTime::now_utc())),
     }
 }

@@ -1,61 +1,99 @@
 //! Interoperability with SIPp, a SIP implementation independent from ours.
 //!
-//! The scenarios are in `tests/integration/sipp`. The `sipp` program is needed
+//! The scenarios are in the folder `sipp`. The `sipp` program is needed
 //! (package `sip-tester` on Debian and Ubuntu).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
 use tokio::process::{Child, Command};
-use voip_testkit::{Platform, DOMAIN};
+use tokio::time::{sleep, timeout};
 
-const TIMEOUT: Duration = Duration::from_secs(20);
+use voip_testkit::{free_port, Platform, Protocol, DOMAIN};
 
-/// Start a scenario played once by `user`, from a fixed local port. `peer` is
-/// the subscriber to call, if any.
-fn sipp(
-    server: std::net::SocketAddr,
-    scenario: &str,
-    user: &str,
+const TIMEOUT: Duration = Duration::from_secs(60);
+
+/// A phone played by SIPp.
+struct SippPhone {
+    server: SocketAddr,
+    protocol: Protocol,
+    user: &'static str,
     port: u16,
-    peer: Option<&str>,
-) -> Child {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/integration/sipp");
-    let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-    let credentials = directory.join(format!("{scenario}-{user}-{port}.csv"));
-    let line = format!(
-        "SEQUENTIAL\n{user};[authentication username={user} password={user}-pw];{DOMAIN};\n"
-    );
-    std::fs::write(&credentials, line).unwrap();
-    let request_uri = peer.map_or(DOMAIN.to_string(), |peer| format!("{peer}@{DOMAIN}"));
-    Command::new("sipp")
-        .current_dir(&directory)
-        .arg(server.to_string())
-        .args([
-            "-sf".as_ref(),
-            root.join(format!("{scenario}.xml")).as_os_str(),
-        ])
-        .args(["-inf".as_ref(), credentials.as_os_str()])
-        .args(["-s", peer.unwrap_or("nobody")])
-        // The Digest covers the request URI, which SIPp cannot guess.
-        .args(["-auth_uri", &request_uri])
-        .args(["-i", "127.0.0.1", "-p", &port.to_string()])
-        .args(["-min_rtp_port", &(port + 2).to_string()])
-        .args(["-m", "1", "-timeout", "15s", "-timeout_error", "-nostdin"])
-        .args(["-trace_err"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .expect("sipp is not installed")
+}
+
+/// How many times a scenario is played.
+#[derive(Clone, Copy)]
+struct Load {
+    calls: u32,
+    per_second: u32,
+}
+
+const ONCE: Load = Load {
+    calls: 1,
+    per_second: 1,
+};
+
+impl SippPhone {
+    fn new(platform: &Platform, protocol: Protocol, user: &'static str) -> Self {
+        Self {
+            server: platform.service.sip_addr(protocol),
+            protocol,
+            user,
+            port: free_port(),
+        }
+    }
+
+    /// Start a scenario. `callee` is the subscriber to call, if any.
+    fn start(&self, scenario: &str, callee: Option<&str>, load: Load) -> Child {
+        let scenarios = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/sipp");
+        let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+        let (user, port) = (self.user, self.port);
+        let credentials = directory.join(format!("{scenario}-{user}-{port}.csv"));
+        let authentication = format!("[authentication username={user} password={user}-pw]");
+        let line = format!("SEQUENTIAL\n{user};{authentication};{DOMAIN};\n");
+        std::fs::write(&credentials, line).unwrap();
+        let uri = callee.map_or(DOMAIN.to_string(), |callee| format!("{callee}@{DOMAIN}"));
+        let transport = match self.protocol {
+            Protocol::Udp => "u1",
+            Protocol::Tcp => "t1",
+            Protocol::Tls => "l1",
+        };
+        let scenario = scenarios.join(format!("{scenario}.xml"));
+        Command::new("sipp")
+            .current_dir(&directory)
+            .arg(self.server.to_string())
+            .args(["-sf".as_ref(), scenario.as_os_str()])
+            .args(["-inf".as_ref(), credentials.as_os_str()])
+            .args(["-t", transport])
+            .args(["-s", callee.unwrap_or("nobody")])
+            // The Digest covers the request URI, which SIPp cannot guess.
+            .args(["-auth_uri", &uri])
+            .args(["-i", "127.0.0.1", "-p", &port.to_string()])
+            .args(["-min_rtp_port", &(port + 2).to_string()])
+            .args(["-m", &load.calls.to_string()])
+            .args(["-r", &load.per_second.to_string()])
+            .args(["-l", &load.calls.to_string()])
+            .args(["-timeout", "50s", "-timeout_error", "-nostdin"])
+            .args(["-trace_err"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .expect("sipp is not installed")
+    }
+
+    async fn play(&self, scenario: &str) {
+        succeed(scenario, self.start(scenario, None, ONCE)).await;
+    }
 }
 
 async fn succeed(name: &str, child: Child) {
-    let output = tokio::time::timeout(TIMEOUT, child.wait_with_output())
+    let output = timeout(TIMEOUT, child.wait_with_output())
         .await
         .unwrap_or_else(|_| panic!("{name} did not end"))
         .unwrap();
@@ -68,28 +106,46 @@ async fn succeed(name: &str, child: Child) {
     );
 }
 
-#[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs sipp"]
-async fn sipp_phones_register_and_call_each_other() {
-    let platform = Platform::start().await;
-    let server = platform.sip_addr;
-    let (alice, bob) = (voip_testkit::free_port(), voip_testkit::free_port());
+/// Alice calls Bob, `load.calls` times.
+async fn alice_calls_bob(platform: &Platform, protocol: Protocol, load: Load) {
+    let alice = SippPhone::new(platform, protocol, "alice");
+    let bob = SippPhone::new(platform, protocol, "bob");
+    alice.play("options").await;
+    alice.play("register").await;
+    bob.play("register").await;
 
-    succeed("options", sipp(server, "options", "alice", alice, None)).await;
-    succeed(
-        "register alice",
-        sipp(server, "register", "alice", alice, None),
-    )
-    .await;
-    succeed("register bob", sipp(server, "register", "bob", bob, None)).await;
-
-    let callee = sipp(server, "callee", "bob", bob, None);
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let caller = sipp(server, "caller", "alice", alice, Some("bob"));
+    let callee = bob.start("callee", None, load);
+    sleep(Duration::from_millis(300)).await;
+    let caller = alice.start("caller", Some("bob"), load);
     tokio::join!(succeed("caller", caller), succeed("callee", callee));
 
-    platform
-        .wait_for_metric("voip_calls_total{outcome=\"completed\"} 1")
-        .await;
+    let completed = format!("voip_calls_total{{outcome=\"completed\"}} {}", load.calls);
+    platform.wait_for_metric(&completed).await;
     platform.wait_for_metric("voip_calls_active_total 0").await;
+    platform
+        .wait_for_metric("voip_media_sessions_active 0")
+        .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs sipp"]
+async fn sipp_phones_call_each_other_over_udp() {
+    alice_calls_bob(&Platform::start().await, Protocol::Udp, ONCE).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs sipp"]
+async fn sipp_phones_call_each_other_over_tcp() {
+    alice_calls_bob(&Platform::start().await, Protocol::Tcp, ONCE).await;
+}
+
+/// 1000 calls, up to a hundred new ones per second.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs sipp"]
+async fn many_calls_at_the_same_time() {
+    let load = Load {
+        calls: 1000,
+        per_second: 100,
+    };
+    alice_calls_bob(&Platform::start().await, Protocol::Udp, load).await;
 }

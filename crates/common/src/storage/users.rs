@@ -1,8 +1,8 @@
 //! People allowed to use the platform.
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{constraint_error, found, one_of, Storage};
@@ -17,8 +17,10 @@ pub struct User {
     pub display_name: Option<String>,
     pub role: String,
     pub status: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub updated_at: OffsetDateTime,
 }
 
 /// Data needed to create a [`User`].

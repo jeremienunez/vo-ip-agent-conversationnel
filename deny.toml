@@ -1,0 +1,40 @@
+# What the dependencies must respect. Checked by `make audit` and by the CI.
+
+[graph]
+all-features = true
+
+# Known vulnerabilities and crates that nobody maintains any more.
+[advisories]
+yanked = "deny"
+
+[licenses]
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+# What was chosen on purpose: no C library to install, and the SIP and media
+# stacks are ours.
+deny = [
+    { crate = "openssl-sys", reason = "TLS goes through rustls" },
+    { crate = "aws-lc-sys", reason = "needs cmake: rustls uses ring" },
+    { crate = "rvoip-sip", reason = "replaced by voip-sip and voip-media" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
