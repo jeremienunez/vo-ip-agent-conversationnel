@@ -38,6 +38,9 @@ First version that carries calls.
   measurement (`make load`)
 - Behaviour described in plain English (`features/`, Gherkin) and played on the
   real service with Cucumber (`make behaviour`)
+- Recorded voices in the tests, compared with what each party hears: same or
+  different audio formats, encryption, hold, transfer, and an echo by SIPp.
+  `make voice` makes such a call and keeps the sound of both sides
 - CI: coverage threshold, audit of the dependencies (`deny.toml`), image started
   and queried; weekly security check; publication of the image and of the notes
   on each version tag
@@ -55,6 +58,8 @@ First version that carries calls.
 - `docker-compose.yml`: Grafana moves to port 3001, Consul and the observability
   stack are optional profiles
 - The planning documents of 2025 are in `docs/project`
+- A metric that cannot be registered stops the service at startup with an error
+- Dependabot proposes together the crates that only build together
 
 ### Security
 - `bincode` and `chrono`, no longer maintained, are gone

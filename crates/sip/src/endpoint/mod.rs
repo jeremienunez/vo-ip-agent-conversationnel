@@ -1,5 +1,13 @@
 //! What an application needs from SIP: receive requests, place calls, and
 //! follow each call through its [`CallLeg`].
+//!
+//! | File       | Role                                                   |
+//! |------------|--------------------------------------------------------|
+//! | `dispatch` | Hand each request over to the call it belongs to       |
+//! | `outgoing` | Place calls                                            |
+//! | `leg`      | One side of a call, from the first ring to the hang-up |
+//! | `transfer` | Ask a phone to call someone else, or be asked to       |
+//! | `events`   | What the application is told                           |
 
 mod dispatch;
 mod events;

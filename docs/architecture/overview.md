@@ -19,7 +19,7 @@ graph TD
     SIG --> COMMON[crates/common<br/>réglages, stockage, événements]
 ```
 
-Une flèche signifie « dépend de ». `core`, `sip` et `media` ne dépendent d'aucun autre crate du projet, et s'ignorent mutuellement.
+Une flèche signifie « dépend de ». `core`, `sip` et `media` ne dépendent d'aucun autre crate du projet, et s'ignorent mutuellement. `crates/testkit`, absent du schéma, ne sert qu'aux tests.
 
 ### Les règles : `crates/core`
 
@@ -49,6 +49,16 @@ Une flèche signifie « dépend de ». `core`, `sip` et `media` ne dépendent d'
 `crates/sip` a un dossier par couche de la RFC 3261, de la plus basse à la plus haute : `message`, `auth`, `transport` (UDP, TCP, TLS), `transaction` (retransmissions, délais), `dialog`, `endpoint` (ce que voit l'application).
 
 `crates/media` : `sdp` (descriptions), `negotiation` (accord sur les codecs et le chiffrement), `codec` (G.711), `rtp`, `srtp`, `relay` (ports UDP et transmission).
+
+### L'API : `crates/api`
+
+`routes/` a un fichier par ressource, `views/` décrit le JSON renvoyé, `auth/` les jetons et les droits, `signalling` parle à l'autre service.
+
+### Le reste
+
+- **`crates/common`** : ce dont les deux services ont besoin. `storage/` (PostgreSQL), `event_bus` (NATS), `telemetry/` (journaux, traces, métriques), `proto` (contrats gRPC), `config` et `env` (réglages).
+- **`crates/testkit`** : un serveur complet et des téléphones simulés, qui sonnent, parlent et vérifient ce qu'ils entendent, y compris de vraies voix enregistrées.
+- **`features/`** : le comportement attendu, en scénarios. Voir [Tests](../development/tests.md#les-scénarios-bdd).
 
 ## 3. Un appel
 
@@ -91,4 +101,4 @@ Le transfert remplace un des deux dialogues pendant que l'autre continue : la pe
 
 ## 5. Ce qui n'existe pas
 
-Trunks opérateurs, routage, files d'attente, enregistrement, messagerie, WebRTC, plusieurs instances. Voir [`TODO.md`](../../TODO.md).
+Trunks opérateurs, routage, files d'attente, enregistrement, messagerie vocale, messages texte, WebRTC, plusieurs instances. Voir [`TODO.md`](../../TODO.md).

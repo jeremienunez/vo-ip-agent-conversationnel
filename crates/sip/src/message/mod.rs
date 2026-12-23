@@ -1,4 +1,15 @@
 //! SIP messages: how they are read, held in memory and written.
+//!
+//! | File                  | Role                                     |
+//! |-----------------------|------------------------------------------|
+//! | `parser`              | Read a message received from the network |
+//! | `request`, `response` | The two kinds of messages                |
+//! | `headers`             | Headers, in the order they were received |
+//! | `method`, `status`    | What is asked, what is answered          |
+//! | `uri`, `name_addr`    | Addresses, with or without a name        |
+//! | `via`, `cseq`         | The path of a request, and its number    |
+//! | `params`              | Parameters of a header or of an address  |
+//! | `error`               | Why a message could not be read          |
 
 mod cseq;
 mod error;

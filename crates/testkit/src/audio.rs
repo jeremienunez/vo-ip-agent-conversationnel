@@ -12,11 +12,13 @@ use voip_media::rtp::Header;
 use voip_media::sdp::{self, Codec, CryptoLine, Media};
 use voip_media::srtp::{KeyMaterial, Protector, Suite, Unprotector};
 
-use crate::PhoneSettings;
+use crate::{PhoneCall, PhoneSettings};
 
 /// Samples in 20 ms.
 pub const FRAME: usize = 160;
 const FRAME_TIME: Duration = Duration::from_millis(20);
+/// Time left to the last packets to arrive.
+const ON_ITS_WAY: Duration = Duration::from_millis(200);
 const KEYS: &str = "0123456789*#ABCD";
 
 /// What a phone sends and hears. Its session descriptions are written here, by
@@ -259,6 +261,37 @@ impl Stream {
 impl Drop for PhoneAudio {
     fn drop(&mut self) {
         self.listener.abort();
+    }
+}
+
+/// Both parties speak at the same time, 20 ms after 20 ms. Returns what each of
+/// them heard, in the same order.
+pub async fn exchange(
+    first: (&PhoneCall, impl Iterator<Item = Vec<i16>>),
+    second: (&PhoneCall, impl Iterator<Item = Vec<i16>>),
+) -> (Vec<i16>, Vec<i16>) {
+    let (one, two) = (first.0.audio(), second.0.audio());
+    one.forget();
+    two.forget();
+    tokio::join!(speak(one, first.1), speak(two, second.1));
+    tokio::time::sleep(ON_ITS_WAY).await;
+    (one.samples(), two.samples())
+}
+
+/// One party speaks. Returns what it heard meanwhile.
+pub async fn monologue(call: &PhoneCall, frames: impl Iterator<Item = Vec<i16>>) -> Vec<i16> {
+    let audio = call.audio();
+    audio.forget();
+    speak(audio, frames).await;
+    tokio::time::sleep(ON_ITS_WAY).await;
+    audio.samples()
+}
+
+async fn speak(audio: &PhoneAudio, frames: impl Iterator<Item = Vec<i16>>) {
+    let mut ticker = tokio::time::interval(FRAME_TIME);
+    for samples in frames {
+        ticker.tick().await;
+        audio.say(&samples).await;
     }
 }
 

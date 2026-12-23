@@ -11,6 +11,7 @@
 //! | `conversation` | Two people talk: hold, codec changes, end            |
 //! | `transfer`     | One of them leaves their place to someone else       |
 //! | `reports`      | Tell a phone how the transfer it asked for is going  |
+//! | `party`        | Someone in a call: their phone line and their audio  |
 //! | `registry`     | The live calls, and what is announced about them     |
 
 mod conversation;

@@ -1,4 +1,11 @@
 //! Moves SIP messages over the network. Knows nothing about calls.
+//!
+//! | File      | Role                              |
+//! |-----------|-----------------------------------|
+//! | `udp`     | One datagram, one message         |
+//! | `stream`  | TCP and TLS connections           |
+//! | `framing` | Find the messages in a TCP stream |
+//! | `tls`     | Certificates                      |
 
 mod framing;
 mod stream;

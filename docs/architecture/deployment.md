@@ -51,7 +51,7 @@ Les services lisent uniquement des variables d'environnement. Une variable vide 
 | Variable | Défaut | Description |
 |----------|--------|-------------|
 | `SERVICE_NAME` | nom du service | Nom dans les journaux, les événements et les traces |
-| `ENVIRONMENT` | `development` | Nom de l'environnement |
+| `ENVIRONMENT` | `dev` | Nom de l'environnement, transmis à Consul |
 | `LOG_LEVEL` | `info` | Filtre des journaux (syntaxe `RUST_LOG`). `info,voip_sip=trace` détaille la pile SIP seule. `RUST_LOG`, s'il est défini, l'emporte |
 | `DATABASE_URL` | – | PostgreSQL. Le schéma est créé et migré au démarrage |
 | `OTLP_ENDPOINT` | – | Collecteur de traces OTLP/gRPC, ex. `http://tempo:4317` |
@@ -67,12 +67,12 @@ Les services lisent uniquement des variables d'environnement. Une variable vide 
 | `SIP_DOMAIN` | IP annoncée | Domaine des abonnés et *realm* Digest. Le changer invalide les mots de passe des terminaux déjà créés |
 | `SIP_DOMAIN_ALIASES` | – | Autres noms du serveur, séparés par des virgules |
 | `SIP_ACCOUNTS` | – | Comptes de test `utilisateur:motdepasse,…` (développement) |
-| `RTP_PORT_MIN`, `RTP_PORT_MAX` | `16384`, `32767` | Ports UDP du média |
+| `RTP_PORT_MIN`, `RTP_PORT_MAX` | `16384`, `32767` | Ports UDP du média, quatre au moins |
 | `MEDIA_ENCRYPTION` | `auto` | Son chiffré (SRTP). `auto` : proposé aux téléphones connectés en TLS. `on_request` : seulement à ceux qui le demandent. `required` : un appel qui ne peut pas être chiffré est refusé |
 | `SIP_RING_TIMEOUT_SECS` | `30` | Durée de sonnerie avant abandon |
 | `SIP_MAX_CALL_SECS` | `14400` | Durée maximale d'un appel |
 | `SIP_MEDIA_IDLE_TIMEOUT_SECS` | `60` | Coupe un appel sans RTP ; `0` désactive |
-| `SIP_MAX_EXPIRES_SECS` | `3600` | Durée maximale d'un enregistrement |
+| `SIP_MAX_EXPIRES_SECS` | `3600` | Durée maximale d'un enregistrement, 60 au moins |
 | `SIP_AUTH_MAX_FAILURES` | `10` | Mots de passe faux acceptés d'un même téléphone avant de le faire attendre, dix fois plus pour une adresse IP entière ; `0` désactive |
 | `SIP_AUTH_BLOCK_SECS` | `300` | Durée de cette attente |
 | `GRPC_BIND_ADDR` | `127.0.0.1:50051` | Interface de contrôle, à n'exposer qu'à l'API |

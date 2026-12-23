@@ -11,7 +11,10 @@ use std::time::Duration;
 use tokio::process::{Child, Command};
 use tokio::time::{sleep, timeout};
 
-use voip_testkit::{free_port, Certificate, Platform, Protocol, DOMAIN};
+use voip_testkit::DOMAIN;
+use voip_testkit::{
+    assert_clear, exchange_with_echo, free_port, Certificate, Platform, Protocol, Voice,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -77,6 +80,8 @@ impl<'a> SippPhone<'a> {
             .args(["-auth_uri", &uri])
             .args(["-i", "127.0.0.1", "-p", &port.to_string()])
             .args(["-min_rtp_port", &(port + 2).to_string()])
+            // Send back whatever is heard.
+            .arg("-rtp_echo")
             .args(["-m", &load.calls.to_string()])
             .args(["-r", &load.per_second.to_string()])
             .args(["-l", &load.calls.to_string()])
@@ -149,6 +154,25 @@ async fn sipp_phones_call_each_other_over_tcp() {
 #[ignore = "needs sipp"]
 async fn a_sipp_phone_calls_over_tls() {
     alice_calls_bob([Protocol::Tls, Protocol::Udp], ONCE).await;
+}
+
+/// SIPp sends back what it receives: the voice crosses the server twice, once
+/// in each direction, with a program that is not ours at the other end.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs sipp"]
+async fn a_voice_goes_to_sipp_and_comes_back() {
+    let platform = Platform::start().await;
+    let alice = platform.registered("alice").await;
+    let bob = SippPhone::new(&platform, Protocol::Udp, "bob");
+    bob.play("register").await;
+    let callee = bob.start("callee", None, ONCE);
+    sleep(Duration::from_millis(300)).await;
+
+    let call = alice.call("bob").await.expect("the call was refused");
+    let heard = exchange_with_echo(&call, Voice::French).await;
+    assert_clear(Voice::French, &heard);
+    call.hang_up().await;
+    succeed("callee", callee).await;
 }
 
 /// 1000 calls, up to a hundred new ones per second.

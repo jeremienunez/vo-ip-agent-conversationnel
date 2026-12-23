@@ -24,7 +24,7 @@ La demande est un serveur « entièrement fait maison », avec une architecture 
 
 ## Conséquences
 
-- 380 paquets au lieu de 541, un compilateur C suffit.
+- 371 paquets dans `Cargo.lock` au lieu de 541, un compilateur C suffit. (Cucumber, ajouté ensuite pour les tests seulement, a porté ce nombre à 434.)
 - TLS, SRTP et les transferts existent, de bout en bout.
 - Les règles se testent en quelques millisecondes, avec de faux téléphones et une horloge accélérée.
 - **La conformité est à notre charge.** Chaque téléphone du marché a ses particularités, et la pile n'a été confrontée qu'à SIPp et à nos propres téléphones de test.

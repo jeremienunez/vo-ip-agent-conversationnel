@@ -1,4 +1,8 @@
 //! Logs, traces and metrics shared by every service.
+//!
+//! | File      | Role                                                 |
+//! |-----------|------------------------------------------------------|
+//! | `metrics` | Prometheus registry, and what every service measures |
 
 mod metrics;
 
