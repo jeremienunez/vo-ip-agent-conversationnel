@@ -7,12 +7,14 @@
 //! They only add rows with unique names, so they can share a database and run
 //! in parallel.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use chrono::{Duration, SubsecRound, Utc};
 use uuid::Uuid;
 
 use voip_common::digest::ha1;
+use voip_common::paging::PageRequest;
 use voip_common::storage::{CallRecord, NewDevice, NewUser, Storage};
-use voip_common::types::PageRequest;
 use voip_common::VoipError;
 
 async fn storage() -> Storage {
@@ -51,6 +53,7 @@ fn call(node: &str) -> CallRecord {
         caller: "sip:alice@pbx.test".into(),
         callee: "sip:bob@pbx.test".into(),
         direction: "inbound".into(),
+        transferred_to: None,
         codec: None,
         // PostgreSQL keeps microseconds.
         started_at: Utc::now().trunc_subsecs(6),
@@ -140,6 +143,7 @@ async fn call_records_are_updated_in_place() {
     record.ended_at = Some(record.started_at + Duration::seconds(62));
     record.outcome = "completed".into();
     record.codec = Some("PCMU".into());
+    record.transferred_to = Some("sip:carol@pbx.test".into());
     record.packet_loss_percent = Some(0.5);
     storage.save_call(&record).await.unwrap();
 
@@ -148,12 +152,12 @@ async fn call_records_are_updated_in_place() {
     assert_eq!(stored.answered_at, record.answered_at);
     assert_eq!(stored.ended_at, record.ended_at);
     assert_eq!(stored.codec.as_deref(), Some("PCMU"));
+    assert_eq!(stored.transferred_to, record.transferred_to);
     assert_eq!(stored.packet_loss_percent, Some(0.5));
 
     let page = PageRequest {
         page: 1,
         page_size: 200,
-        ..PageRequest::default()
     };
     let (calls, total) = storage.list_calls(&page).await.unwrap();
     assert!(total >= 1);

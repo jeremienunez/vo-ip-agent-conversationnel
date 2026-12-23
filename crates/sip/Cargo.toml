@@ -1,0 +1,29 @@
+[package]
+name = "voip-sip"
+version = "0.1.0"
+description = "SIP stack of the platform: messages, transports, transactions and dialogs (RFC 3261)"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+dashmap = { workspace = true }
+hmac = { workspace = true }
+md-5 = { workspace = true }
+parking_lot = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-rustls = { workspace = true }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+rcgen = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

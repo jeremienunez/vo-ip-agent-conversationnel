@@ -145,12 +145,16 @@ message CancelResponse {
 
 message TransferRequest {
   voip.common.CallId call_id = 1;
+  // Who is called to replace the party who leaves
   voip.common.SipUri transfer_to = 2;
   bool attended = 3;
+  // User who leaves the call; the callee when empty
+  string transferred_by = 4;
 }
 
 message TransferResponse {
   bool success = 1;
+  // The transferred call keeps its identifier
   string new_call_id = 2;
   voip.common.Error error = 3;
 }
@@ -230,6 +234,11 @@ message Call {
   google.protobuf.Duration duration = 8;
   repeated voip.common.Codec codecs = 9;
   voip.common.QosMetrics qos = 10;
+  // Last transfer: who left, and who took their place
+  voip.common.SipUri transferred_by = 11;
+  voip.common.SipUri transferred_to = 12;
+  // Users on the line now, once the call is answered
+  repeated string on_line = 13;
 }
 
 enum CallState {

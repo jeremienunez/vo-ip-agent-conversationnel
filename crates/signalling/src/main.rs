@@ -1,8 +1,8 @@
 //! Command-line entry point of the signalling service.
 
 use voip_common::{
-    init_service, init_telemetry, shutdown_signal, types::ServiceConfig, ConsulRegistration, Env,
-    Result, ServiceEndpoint, VoipError,
+    init_service, init_telemetry, shutdown_signal, ConsulRegistration, Env, Result, ServiceConfig,
+    ServiceEndpoint, VoipError,
 };
 use voip_signalling::config::SipConfig;
 use voip_signalling::SignallingService;
@@ -15,7 +15,7 @@ async fn main() -> Result<()> {
     let _telemetry = init_telemetry(&config.name, &config)?;
 
     let context = init_service(&config).await?;
-    let advertised_ip = sip.advertised_addr.ip();
+    let advertised_ip = sip.advertised_ip;
     let mut service = SignallingService::start(sip, &context).await?;
 
     let consul = match &config.consul_addr {

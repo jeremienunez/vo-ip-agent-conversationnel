@@ -1,10 +1,12 @@
 //! The REST API in front of a real signalling service and real softphones.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::time::{Duration, Instant};
 
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{json, Value};
-use voip_testkit::{Platform, DOMAIN, WAIT};
+use voip_testkit::{PhoneSettings, Platform, DOMAIN};
 
 use voip_api::auth::{JwtKeys, Role};
 use voip_api::config::ApiConfig;
@@ -120,12 +122,14 @@ async fn a_token_is_required_everywhere_but_on_the_probes() {
     assert_eq!(health["checks"]["postgres"], "disabled");
 
     let id = "/api/v1/calls/00000000-0000-0000-0000-000000000000";
+    let transfer = "/api/v1/calls/00000000-0000-0000-0000-000000000000/transfer";
     for (method, path) in [
         (Method::GET, "/api/v1/stats"),
         (Method::GET, "/api/v1/calls"),
         (Method::POST, "/api/v1/calls"),
         (Method::GET, id),
         (Method::DELETE, id),
+        (Method::POST, transfer),
         (Method::GET, "/api/v1/history"),
         (Method::GET, "/api/v1/registrations"),
         (Method::GET, "/api/v1/users"),
@@ -264,8 +268,53 @@ async fn an_agent_calls_from_their_own_phone_only() {
     assert_eq!(stats["registrations"], 2);
 
     assert_eq!(api.delete(&path, &agent).await.0, StatusCode::NO_CONTENT);
-    alice_call.wait_for_end(WAIT).await.unwrap();
-    bob_call.wait_for_end(WAIT).await.unwrap();
+    tokio::join!(alice_call.ended(), bob_call.ended());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_gives_their_place_to_someone_else() {
+    let platform = Platform::start().await;
+    let api = Api::for_platform(&platform, None).await;
+    let alice = platform.registered("alice").await;
+    let mut bob = platform.registered("bob").await;
+    let mut carol = platform.registered("carol").await;
+    let (alice_call, bob_call) = platform.conversation(&alice, &mut bob).await;
+    let [as_alice, as_bob, as_carol] =
+        ["alice", "bob", "carol"].map(|user| token(user, Role::Agent));
+    let (_, live) = api.get("/api/v1/calls", &as_bob).await;
+    let id = live["items"][0]["id"].as_str().unwrap().to_string();
+    let path = format!("/api/v1/calls/{id}/transfer");
+
+    for (token, body, expected) in [
+        // Carol is not in the call, and nobody disposes of another's place.
+        (&as_carol, json!({ "to": "carol" }), StatusCode::FORBIDDEN),
+        (
+            &as_bob,
+            json!({ "to": "carol", "by": "alice" }),
+            StatusCode::FORBIDDEN,
+        ),
+        (&as_bob, json!({ "to": "nobody" }), StatusCode::NOT_FOUND),
+        (&as_bob, json!({}), StatusCode::UNPROCESSABLE_ENTITY),
+    ] {
+        let (status, answer) = api.post(&path, token, body).await;
+        assert_eq!(status, expected, "{answer}");
+    }
+
+    let transfer = json!({ "to": "carol" });
+    let (status, body) = api.post(&path, &as_bob, transfer).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let carol_call = carol.answer().await;
+    bob_call.ended().await;
+
+    let (_, call) = api.get(&format!("/api/v1/calls/{id}"), &as_alice).await;
+    assert_eq!(call["to"], format!("sip:bob@{DOMAIN}"));
+    assert_eq!(call["transferred_to"], format!("sip:carol@{DOMAIN}"));
+    // Bob still sees the call, but it is not theirs to end any more.
+    let path = format!("/api/v1/calls/{id}");
+    assert_eq!(api.get(&path, &as_bob).await.0, StatusCode::OK);
+    assert_eq!(api.delete(&path, &as_bob).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(api.delete(&path, &as_carol).await.0, StatusCode::NO_CONTENT);
+    tokio::join!(alice_call.ended(), carol_call.ended());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -291,16 +340,15 @@ async fn a_new_subscriber_calls_and_the_call_is_journaled() {
         assert!(!device.to_string().contains("ha1"), "{device}");
     }
 
-    let mut alice = platform.phone(&caller, "a long password").await;
-    let mut bob = platform.phone(&callee, "a long password").await;
-    assert!(alice.register().await && bob.register().await);
-    let (alice_call, bob_call) = tokio::join!(alice.call(&callee), bob.answer());
-    let alice_call = alice_call.unwrap();
+    let settings = |user: &str| PhoneSettings::of(user).password("a long password");
+    let alice = platform.registered_with(settings(&caller)).await;
+    let mut bob = platform.registered_with(settings(&callee)).await;
+    let (alice_call, bob_call) = platform.conversation(&alice, &mut bob).await;
     let (_, live) = api.get("/api/v1/calls", &token(&caller, Role::Agent)).await;
     let id = live["items"][0]["id"].as_str().unwrap().to_string();
     tokio::time::sleep(Duration::from_millis(500)).await;
-    bob_call.hangup_and_wait(WAIT).await.unwrap();
-    alice_call.wait_for_end(WAIT).await.unwrap();
+    bob_call.hang_up().await;
+    alice_call.ended().await;
 
     // Once finished, the call is served from the journal.
     let agent = token(&caller, Role::Agent);
@@ -317,12 +365,7 @@ async fn a_new_subscriber_calls_and_the_call_is_journaled() {
     let device = list[0]["id"].as_str().unwrap();
     let path = format!("/api/v1/devices/{device}");
     assert_eq!(api.delete(&path, &admin).await.0, StatusCode::NO_CONTENT);
-    assert!(
-        !platform
-            .phone(&caller, "a long password")
-            .await
-            .register()
-            .await
-    );
+    let phone = platform.phone(settings(&caller)).await;
+    assert_eq!(phone.register().await, 401);
     platform.service.shut_down().await;
 }

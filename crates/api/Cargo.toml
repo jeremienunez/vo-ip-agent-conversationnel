@@ -1,17 +1,20 @@
 [package]
 name = "voip-api"
 version = "0.1.0"
+description = "The REST API: the public entry point of the platform"
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
 [dependencies]
 axum = { workspace = true }
+base64 = { workspace = true }
 chrono = { workspace = true }
-jsonwebtoken = { workspace = true }
+hmac = { workspace = true }
 prometheus = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 tokio = { workspace = true }
 tonic = { workspace = true }
 tracing = { workspace = true }
@@ -21,3 +24,6 @@ voip-common = { path = "../common" }
 [dev-dependencies]
 reqwest = { workspace = true }
 voip-testkit = { path = "../testkit" }
+
+[lints]
+workspace = true
