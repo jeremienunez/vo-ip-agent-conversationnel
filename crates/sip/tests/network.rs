@@ -4,11 +4,13 @@
 
 mod support;
 
+use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use support::{phones, soon, Phone, ANSWER, OFFER};
-use tokio::net::UdpSocket;
+use tokio::net::{TcpListener, UdpSocket};
 use tokio::time::timeout;
+use voip_sip::transport::{Transport, TransportConfig};
 use voip_sip::{LegEvent, Message, NameAddr, Peer, Protocol, Response, StatusCode};
 
 struct Raw(UdpSocket);
@@ -218,4 +220,37 @@ async fn garbage_gets_no_answer() {
     raw.send(&request("ACK", "", "")).await;
     raw.send("SIP/2.0 200 OK\r\nCSeq: 1 INVITE\r\n\r\n").await;
     assert!(raw.is_silent().await);
+}
+
+/// "Any port" means one that is free for UDP and for TCP.
+#[tokio::test]
+async fn any_port_avoids_those_of_other_programs() {
+    let any_port = (Ipv4Addr::LOCALHOST, 0).into();
+    let mut taken = Vec::new();
+    for _ in 0..400 {
+        taken.push(TcpListener::bind(any_port).await.unwrap());
+    }
+    for _ in 0..300 {
+        let config = TransportConfig {
+            bind: any_port,
+            advertised_ip: Ipv4Addr::LOCALHOST.into(),
+            tls: None,
+            tls_client: None,
+        };
+        let (transport, _received) = Transport::bind(config).await.unwrap();
+        transport.stop();
+    }
+}
+
+#[tokio::test]
+async fn a_chosen_port_must_be_free() {
+    let taken = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let config = TransportConfig {
+        bind: taken.local_addr().unwrap(),
+        advertised_ip: Ipv4Addr::LOCALHOST.into(),
+        tls: None,
+        tls_client: None,
+    };
+    let error = Transport::bind(config).await.err().unwrap();
+    assert_eq!(error.kind(), std::io::ErrorKind::AddrInUse);
 }

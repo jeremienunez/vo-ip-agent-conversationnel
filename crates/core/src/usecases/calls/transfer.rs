@@ -14,6 +14,7 @@ use tracing::{debug, info};
 
 use super::conversation::Conversation;
 use super::party::{Party, Side};
+use super::reports::Reports;
 use super::ringing::{Progress, Ringing};
 use super::service::{HandOver, Order};
 use crate::domain::{Address, CallEnd, Phone, Transfer};
@@ -34,8 +35,9 @@ pub(super) struct PendingTransfer {
     pub by: Side,
     pub ringing: Ringing,
     leaver: Address,
-    /// The phone of the one who leaves asked for it, and wants to know.
-    reports: bool,
+    /// The phone of the one who leaves asked for it, and wants to know. Empty
+    /// once that person hung up.
+    pub reports: Option<Reports>,
 }
 
 impl Conversation<'_> {
@@ -46,26 +48,27 @@ impl Conversation<'_> {
         target: Address,
         replaces: Option<DialogName>,
     ) {
-        self.report(by, TRYING);
+        let Some(party) = self.party(by) else {
+            return;
+        };
+        let leaver = party.address.clone();
+        let reports = Reports::to(Arc::clone(&self.service.lines), party.line.clone());
+        reports.tell(TRYING);
         if self.transfer.is_some() || self.party(by.other()).is_none() {
-            return self.report(by, NOT_POSSIBLE);
+            return reports.tell(NOT_POSSIBLE);
         }
         if let Some(name) = replaces {
             return match self.fetch(by, &name).await {
-                Ok(party) => {
-                    let leaver = self.party(by).map(|party| party.address.clone());
-                    let leaver = leaver.unwrap_or_else(|| party.address.clone());
-                    self.replace(by, leaver, party, true).await;
-                }
-                Err(status) => self.report(by, status),
+                Ok(party) => self.replace(by, leaver, party, Some(reports)).await,
+                Err(status) => reports.tell(status),
             };
         }
         let target = self.service.home.canonical(target);
         match self.service.reachable_phones(&target).await {
-            Ok(phones) => self.start_transfer(by, &phones, true).await,
+            Ok(phones) => self.start_transfer(by, &phones, Some(reports)).await,
             Err(end) => {
                 info!(%target, reason = end.reason, "transfer refused");
-                self.report(by, end.status.unwrap_or(NOT_POSSIBLE));
+                reports.tell(end.status.unwrap_or(NOT_POSSIBLE));
             }
         }
     }
@@ -76,10 +79,10 @@ impl Conversation<'_> {
             info!(%to, "transfer ignored: another one is in progress");
             return;
         }
-        self.start_transfer(by, phones, false).await;
+        self.start_transfer(by, phones, None).await;
     }
 
-    async fn start_transfer(&mut self, by: Side, phones: &[Phone], reports: bool) {
+    async fn start_transfer(&mut self, by: Side, phones: &[Phone], reports: Option<Reports>) {
         let (Some(leaver), Some(kept)) = (self.party(by), self.party(by.other())) else {
             return;
         };
@@ -98,8 +101,12 @@ impl Conversation<'_> {
                     reports,
                 });
             }
-            Err(end) if reports => self.report(by, end.status.unwrap_or(NOT_POSSIBLE)),
-            Err(end) => info!(reason = end.reason, "transfer failed"),
+            Err(end) => {
+                info!(reason = end.reason, "transfer failed");
+                if let Some(reports) = reports {
+                    reports.tell(end.status.unwrap_or(NOT_POSSIBLE));
+                }
+            }
         }
     }
 
@@ -110,19 +117,19 @@ impl Conversation<'_> {
         event: LineEvent,
     ) -> Option<CallEnd> {
         let transfer = self.transfer.as_mut()?;
-        let (by, reports) = (transfer.by, transfer.reports);
         match transfer.ringing.receive(self.service, line, event).await {
             Progress::Nothing => None,
             Progress::Rings => {
-                if reports {
-                    self.report(by, RINGING);
+                if let Some(reports) = &transfer.reports {
+                    reports.tell(RINGING);
                 }
                 None
             }
             Progress::Answered(party) => {
                 let transfer = self.transfer.take()?;
                 transfer.ringing.stop(self.service).await;
-                self.replace(by, transfer.leaver, party, reports).await;
+                self.replace(transfer.by, transfer.leaver, party, transfer.reports)
+                    .await;
                 None
             }
             Progress::Failed(end) => self.transfer_failed(&end).await,
@@ -138,22 +145,22 @@ impl Conversation<'_> {
         if self.party(transfer.by).is_none() {
             return Some(CallEnd::hang_up(format!("transfer failed: {}", end.reason)));
         }
-        if transfer.reports {
-            self.report(transfer.by, end.status.unwrap_or(NOT_POSSIBLE));
+        if let Some(reports) = transfer.reports {
+            reports.tell(end.status.unwrap_or(NOT_POSSIBLE));
         }
         None
     }
 
     /// Put `new` in the place of `side`.
-    async fn replace(&mut self, side: Side, leaver: Address, new: Party, reports: bool) {
+    async fn replace(&mut self, side: Side, leaver: Address, new: Party, reports: Option<Reports>) {
         let service = self.service;
         let to = new.address.clone();
         service.seat(self.task.id, side, Some(&new));
         if let Some(old) = self.parties[side as usize].replace(new) {
             let lines = Arc::clone(&service.lines);
             tokio::spawn(async move {
-                if reports {
-                    lines.report_transfer(&old.line, DONE).await;
+                if let Some(reports) = reports {
+                    reports.finish(DONE).await;
                 }
                 let _ = timeout(HAND_OVER_TIMEOUT, lines.hang_up(&old.line)).await;
             });
@@ -242,15 +249,6 @@ impl Conversation<'_> {
                 self.parties[side.other() as usize] = Some(given);
                 None
             }
-        }
-    }
-
-    /// Tell a phone how the transfer it asked for is going, without waiting
-    /// for its acknowledgement.
-    fn report(&self, side: Side, status: u16) {
-        if let Some(party) = self.party(side) {
-            let (lines, line) = (Arc::clone(&self.service.lines), party.line.clone());
-            tokio::spawn(async move { lines.report_transfer(&line, status).await });
         }
     }
 }

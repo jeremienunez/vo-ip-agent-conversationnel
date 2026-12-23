@@ -65,6 +65,33 @@ async fn a_phone_sends_its_correspondent_to_someone_else() {
     assert!(world.done().contains(&"hang up carol".to_string()));
 }
 
+/// The phone keeps the last report as the outcome.
+#[tokio::test(start_paused = true)]
+async fn reports_never_overtake_each_other() {
+    let world = World::new(&["bob", "carol"]);
+    *world.lines.slow_reports.lock() = true;
+    world.talk("alice", "bob").await;
+
+    refer(&world, "bob", "nobody", None).await;
+    sleep(Duration::from_secs(1)).await;
+    assert_eq!(world.done(), ["report bob 100", "report bob 404"]);
+
+    refer(&world, "bob", "carol", None).await;
+    world.event("carol", LineEvent::Ringing).await;
+    world.answer("carol").await;
+    sleep(Duration::from_secs(1)).await;
+    assert_eq!(
+        world.done(),
+        [
+            "ring carol for alice with offer3",
+            "report bob 100",
+            "report bob 180",
+            "report bob 200",
+            "hang up bob"
+        ]
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn someone_on_hold_is_taken_back_by_the_new_party() {
     let world = World::new(&["bob", "carol"]);

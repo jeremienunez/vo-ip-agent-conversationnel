@@ -178,3 +178,21 @@ async fn messages_can_be_exchanged_during_the_call() {
         }
     );
 }
+
+/// A request that arrives after a later one is refused: they must leave in
+/// the order of their numbers.
+#[tokio::test(flavor = "multi_thread")]
+async fn simultaneous_messages_are_all_accepted() {
+    let (alice, mut bob) = phones().await;
+    let (caller, _callee) = talk(&alice, &mut bob, Protocol::Udp).await;
+    for _ in 0..30 {
+        let mut messages = tokio::task::JoinSet::new();
+        for number in 0..100 {
+            let leg = caller.leg.clone();
+            let body = format!("{number}").into_bytes();
+            messages.spawn(async move { leg.send_info("text/plain", body).await });
+        }
+        let results = messages.join_all().await;
+        assert!(results.iter().all(Result::is_ok), "{results:?}");
+    }
+}

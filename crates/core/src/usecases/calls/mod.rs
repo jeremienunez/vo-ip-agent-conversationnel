@@ -10,11 +10,13 @@
 //! | `ringing`      | Make the phones of someone ring until one answers    |
 //! | `conversation` | Two people talk: hold, codec changes, end            |
 //! | `transfer`     | One of them leaves their place to someone else       |
+//! | `reports`      | Tell a phone how the transfer it asked for is going  |
 //! | `registry`     | The live calls, and what is announced about them     |
 
 mod conversation;
 mod party;
 mod registry;
+mod reports;
 mod ringing;
 mod service;
 mod transfer;

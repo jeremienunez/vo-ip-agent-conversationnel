@@ -139,9 +139,10 @@ impl<'a> Conversation<'a> {
     }
 
     fn departure(&mut self, side: Side, reason: &str) -> Option<CallEnd> {
-        let leaves_place = |transfer: &PendingTransfer| transfer.by == side;
-        if self.transfer.as_ref().is_some_and(leaves_place) {
+        let leaves_place = |transfer: &&mut PendingTransfer| transfer.by == side;
+        if let Some(transfer) = self.transfer.as_mut().filter(leaves_place) {
             // Did not wait for the end of the transfer, as phones often do.
+            transfer.reports = None;
             self.service.seat(self.task.id, side, None);
             self.parties[side as usize] = None;
             return None;

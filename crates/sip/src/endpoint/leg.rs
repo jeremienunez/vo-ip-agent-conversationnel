@@ -36,6 +36,9 @@ struct Inner {
     peer: Mutex<Peer>,
     phase: Mutex<Phase>,
     listener: Mutex<Listener>,
+    /// Held while a request leaves: the other party refuses those that do not
+    /// arrive in the order of their numbers.
+    sending: tokio::sync::Mutex<()>,
     /// Held while we change the media: one change at a time.
     offering: tokio::sync::Mutex<()>,
     /// Whether the other party must answer our change before asking for one.
@@ -88,6 +91,7 @@ impl CallLeg {
                 peer: Mutex::new(peer),
                 phase: Mutex::new(phase),
                 listener: Mutex::new(listener),
+                sending: tokio::sync::Mutex::new(()),
                 offering: tokio::sync::Mutex::new(()),
                 offer_pending: AtomicBool::new(false),
                 offer_received: Mutex::new(None),
@@ -210,10 +214,13 @@ impl CallLeg {
     }
 
     async fn offer_once(&self, sdp: &str) -> Result<Option<String>, LegError> {
-        let mut invite = self.dialog_request(Method::Invite)?.with_body(SDP, sdp);
-        invite.headers.push(headers::CONTACT, self.contact());
-        let number = invite.cseq().map_or(0, |cseq| cseq.number);
-        let mut transaction = self.send(invite);
+        let mut transaction = self
+            .send(Method::Invite, |mut invite| {
+                invite.headers.push(headers::CONTACT, self.contact());
+                invite.with_body(SDP, sdp)
+            })
+            .await?;
+        let number = transaction.request.cseq().map_or(0, |cseq| cseq.number);
         let response = loop {
             match transaction.next().await {
                 ClientEvent::Response(response) if response.status.is_provisional() => {}
@@ -275,15 +282,18 @@ impl CallLeg {
 
     /// Send a message during the call.
     pub async fn send_info(&self, content_type: &str, body: Vec<u8>) -> Result<(), LegError> {
-        let info = self
-            .dialog_request(Method::Info)?
-            .with_body(content_type, body);
-        self.exchange(info).await
+        self.exchange(Method::Info, |info| info.with_body(content_type, body))
+            .await
     }
 
-    /// Send a request of the dialog and expect a success.
-    pub(super) async fn exchange(&self, request: Request) -> Result<(), LegError> {
-        let transaction = self.send(request);
+    /// Send a request of the dialog, finished by `complete`, and expect a
+    /// success.
+    pub(super) async fn exchange(
+        &self,
+        method: Method,
+        complete: impl FnOnce(Request) -> Request,
+    ) -> Result<(), LegError> {
+        let transaction = self.send(method, complete).await?;
         let response = transaction.final_response().await?;
         if response.status.is_success() {
             Ok(())
@@ -324,7 +334,7 @@ impl CallLeg {
             Farewell::Cancel(Some(handle)) => handle.cancel(),
             Farewell::Bye(bye) => {
                 self.forget();
-                let transaction = self.send(bye);
+                let transaction = self.start(bye);
                 if let Err(error) = transaction.final_response().await {
                     debug!(%error, "hang-up not confirmed");
                 }
@@ -528,11 +538,6 @@ impl CallLeg {
         self.inner.core.contact(self.peer().protocol)
     }
 
-    /// Prepare a request of the dialog.
-    pub(super) fn dialog_request(&self, method: Method) -> Result<Request, LegError> {
-        self.with_dialog(|dialog| dialog.request(method))
-    }
-
     fn with_dialog<T>(&self, action: impl FnOnce(&mut Dialog) -> T) -> Result<T, LegError> {
         match &mut *self.inner.phase.lock() {
             Phase::Talking { dialog, .. } => Ok(action(dialog)),
@@ -585,7 +590,21 @@ impl CallLeg {
         Some(invite)
     }
 
-    fn send(&self, request: Request) -> ClientTransaction {
+    /// Send a request of the dialog, finished by `complete`. The next one is
+    /// only numbered once this one left.
+    async fn send(
+        &self,
+        method: Method,
+        complete: impl FnOnce(Request) -> Request,
+    ) -> Result<ClientTransaction, LegError> {
+        let _turn = self.inner.sending.lock().await;
+        let request = self.with_dialog(|dialog| dialog.request(method))?;
+        let mut transaction = self.start(complete(request));
+        transaction.left().await;
+        Ok(transaction)
+    }
+
+    fn start(&self, request: Request) -> ClientTransaction {
         self.inner.core.transactions.request(request, self.peer())
     }
 

@@ -28,6 +28,10 @@ const BACKLOG: usize = 4096;
 /// Connections accepted at the same time.
 const MAX_CONNECTIONS: usize = 8192;
 
+/// Ports tried when any will do: one that is free for UDP can be taken for
+/// TCP.
+const PORT_ATTEMPTS: u32 = 16;
+
 /// How a message travels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Protocol {
@@ -138,9 +142,8 @@ struct Shared {
 impl Transport {
     /// Open the sockets. The messages arrive in the returned channel.
     pub async fn bind(config: TransportConfig) -> io::Result<(Self, mpsc::Receiver<Received>)> {
-        let udp = UdpSocket::bind(config.bind).await?;
+        let (udp, tcp) = bind_both(config.bind).await?;
         let port = udp.local_addr()?.port();
-        let tcp = TcpListener::bind(SocketAddr::new(config.bind.ip(), port)).await?;
         let tls = match config.tls {
             Some(tls) => Some((TcpListener::bind(tls.bind).await?, tls.server)),
             None => None,
@@ -234,6 +237,24 @@ impl Transport {
     /// Close every socket.
     pub fn stop(&self) {
         self.shared.stop.cancel();
+    }
+}
+
+/// Open the same port for UDP and TCP.
+async fn bind_both(address: SocketAddr) -> io::Result<(UdpSocket, TcpListener)> {
+    let mut attempts = if address.port() == 0 {
+        PORT_ATTEMPTS
+    } else {
+        1
+    };
+    loop {
+        attempts -= 1;
+        let udp = UdpSocket::bind(address).await?;
+        match TcpListener::bind(udp.local_addr()?).await {
+            Ok(tcp) => return Ok((udp, tcp)),
+            Err(error) if error.kind() == io::ErrorKind::AddrInUse && attempts > 0 => {}
+            Err(error) => return Err(error),
+        }
     }
 }
 

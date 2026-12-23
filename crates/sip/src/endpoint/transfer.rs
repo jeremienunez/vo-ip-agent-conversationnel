@@ -13,28 +13,30 @@ const SIP_FRAGMENT: &str = "message/sipfrag";
 impl CallLeg {
     /// Ask the other party to call `target` in our place.
     pub async fn request_transfer(&self, target: &SipUri) -> Result<(), LegError> {
-        let mut refer = self.dialog_request(Method::Refer)?;
-        refer
-            .headers
-            .push(headers::REFER_TO, NameAddr::new(target.clone()));
-        refer.headers.push(headers::CONTACT, self.contact());
-        self.exchange(refer).await
+        self.exchange(Method::Refer, |mut refer| {
+            let target = NameAddr::new(target.clone());
+            refer.headers.push(headers::REFER_TO, target);
+            refer.headers.push(headers::CONTACT, self.contact());
+            refer
+        })
+        .await
     }
 
     /// Tell the party that asked for a transfer how it goes.
     pub async fn report_transfer(&self, status: StatusCode) -> Result<(), LegError> {
-        let mut notify = self.dialog_request(Method::Notify)?;
         let state = if status.is_provisional() {
             "active;expires=60"
         } else {
             "terminated;reason=noresource"
         };
-        notify.headers.push(headers::EVENT, "refer");
-        notify.headers.push(headers::SUBSCRIPTION_STATE, state);
-        notify.headers.push(headers::CONTACT, self.contact());
         let fragment = format!("SIP/2.0 {status} {}\r\n", status.reason());
-        self.exchange(notify.with_body(SIP_FRAGMENT, fragment))
-            .await
+        self.exchange(Method::Notify, |mut notify| {
+            notify.headers.push(headers::EVENT, "refer");
+            notify.headers.push(headers::SUBSCRIPTION_STATE, state);
+            notify.headers.push(headers::CONTACT, self.contact());
+            notify.with_body(SIP_FRAGMENT, fragment)
+        })
+        .await
     }
 
     pub(super) async fn receive_refer(&self, transaction: Arc<ServerTransaction>) {

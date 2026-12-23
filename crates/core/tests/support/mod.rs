@@ -31,6 +31,8 @@ pub struct Lines {
     pub stubborn: Mutex<Vec<String>>,
     /// Lines whose caller hung up just before the answer.
     pub gone: Mutex<Vec<String>>,
+    /// The first reports of a transfer take longer than the next ones.
+    pub slow_reports: Mutex<bool>,
 }
 
 impl Lines {
@@ -102,6 +104,9 @@ impl PhoneLines for Lines {
     }
 
     async fn report_transfer(&self, line: &LineId, status: u16) {
+        if status < 200 && *self.slow_reports.lock() {
+            sleep(Duration::from_millis(u64::from(200 - status))).await;
+        }
         self.note(format!("report {line} {status}"));
     }
 
@@ -269,6 +274,7 @@ impl World {
             listeners: Mutex::default(),
             stubborn: Mutex::default(),
             gone: Mutex::default(),
+            slow_reports: Mutex::default(),
         });
         let media = Arc::new(Media::default());
         let phones = Arc::new(PhoneBook::new(journal.clone()));

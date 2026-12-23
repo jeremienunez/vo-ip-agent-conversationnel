@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 use thiserror::Error;
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{mpsc, oneshot, Notify};
 use tokio::time::{sleep, sleep_until, Instant};
 use tracing::debug;
 
@@ -40,6 +40,7 @@ pub struct ClientTransaction {
     pub peer: Peer,
     shared: Arc<Shared>,
     events: mpsc::UnboundedReceiver<ClientEvent>,
+    left: Option<oneshot::Receiver<()>>,
     ack: AckSlot,
     cancelled: Arc<Notify>,
 }
@@ -61,6 +62,7 @@ impl ClientTransaction {
         };
         let (responses_tx, responses) = mpsc::unbounded_channel();
         let (events_tx, events) = mpsc::unbounded_channel();
+        let (left_tx, left) = oneshot::channel();
         shared.clients.insert(key.clone(), responses_tx);
         let ack = AckSlot::default();
         let cancelled = Arc::new(Notify::new());
@@ -76,7 +78,7 @@ impl ClientTransaction {
         };
         tokio::spawn(async move {
             let shared = Arc::clone(&exchange.shared);
-            exchange.run().await;
+            exchange.run(left_tx).await;
             shared.clients.remove(&key);
         });
         Self {
@@ -84,8 +86,17 @@ impl ClientTransaction {
             peer,
             shared,
             events,
+            left: Some(left),
             ack,
             cancelled,
+        }
+    }
+
+    /// Wait until the request left for the first time, or could not. What is
+    /// sent afterwards leaves after it.
+    pub async fn left(&mut self) {
+        if let Some(left) = self.left.take() {
+            let _ = left.await;
         }
     }
 
@@ -152,8 +163,10 @@ struct Exchange {
 }
 
 impl Exchange {
-    async fn run(mut self) {
-        if let Err(error) = self.shared.transport.send(self.peer, &self.data).await {
+    async fn run(mut self, left: oneshot::Sender<()>) {
+        let sent = self.shared.transport.send(self.peer, &self.data).await;
+        let _ = left.send(());
+        if let Err(error) = sent {
             debug!(peer = %self.peer, %error, "request not sent");
             let _ = self.events.send(ClientEvent::Failed(NoAnswer::Unreachable));
             return;
