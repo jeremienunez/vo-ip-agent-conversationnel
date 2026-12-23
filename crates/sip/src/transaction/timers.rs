@@ -12,6 +12,11 @@ pub struct Timers {
 }
 
 impl Timers {
+    /// How long an INVITE may stay without any answer: 200 ms by default.
+    pub fn patience(&self) -> Duration {
+        self.t1 * 2 / 5
+    }
+
     /// Time after which nobody will answer any more.
     pub fn give_up(&self) -> Duration {
         self.t1 * 64

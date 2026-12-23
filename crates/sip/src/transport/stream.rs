@@ -46,14 +46,14 @@ pub(super) async fn accept(
                 continue;
             }
         };
-        let Ok(slot) = Arc::clone(&shared.slots).try_acquire_owned() else {
-            warn!(%address, "too many connections, one was refused");
+        let Some(place) = shared.places.take(address.ip()) else {
+            debug!(%address, "too many connections, one was refused");
             continue;
         };
         let (shared, tls) = (Arc::clone(&shared), tls.clone());
         tokio::spawn(async move {
             serve(shared, stream, address, tls).await;
-            drop(slot);
+            drop(place);
         });
     }
 }

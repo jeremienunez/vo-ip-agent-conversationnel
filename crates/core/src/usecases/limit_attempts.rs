@@ -55,9 +55,11 @@ impl AttemptLimiter {
         self.blocked_at(source, account, Instant::now())
     }
 
-    /// `source` gave a wrong password.
-    pub fn failed(&self, source: IpAddr, account: Option<&str>) {
-        self.failed_at(source, account, Instant::now());
+    /// `source` gave a wrong password for `account`. Returns the time to wait
+    /// when it had no attempt left: other passwords were being checked at the
+    /// same time, and it must not learn that this one is wrong.
+    pub fn failed(&self, source: IpAddr, account: &str) -> Option<Duration> {
+        self.failed_at(source, account, Instant::now())
     }
 
     fn blocked_at(&self, source: IpAddr, account: Option<&str>, now: Instant) -> Option<Duration> {
@@ -70,14 +72,15 @@ impl AttemptLimiter {
             .max()
     }
 
-    fn failed_at(&self, source: IpAddr, account: Option<&str>, now: Instant) {
+    fn failed_at(&self, source: IpAddr, account: &str, now: Instant) -> Option<Duration> {
         if self.max_failures == 0 {
-            return;
+            return None;
         }
+        let mut too_late = false;
         if self.failures.len() >= MAX_TRACKED {
             self.purge_at(now);
         }
-        for suspect in suspects(source, account) {
+        for suspect in suspects(source, Some(account)) {
             if self.failures.len() >= MAX_TRACKED && !self.failures.contains_key(&suspect) {
                 continue;
             }
@@ -102,7 +105,9 @@ impl AttemptLimiter {
                     "too many wrong SIP passwords, source blocked"
                 );
             }
+            too_late |= count > limit;
         }
+        too_late.then_some(self.block)
     }
 
     /// A phone that finally gives the right password was not an attacker: its
@@ -163,7 +168,7 @@ mod tests {
 
     fn fail(limiter: &AttemptLimiter, times: u32, source: IpAddr, account: &str, now: Instant) {
         for _ in 0..times {
-            limiter.failed_at(source, Some(account), now);
+            limiter.failed_at(source, account, now);
         }
     }
 
@@ -176,6 +181,14 @@ mod tests {
         assert_eq!(limiter.blocked_at(ip(1), Some("alice"), now), Some(BLOCK));
         assert_eq!(limiter.blocked_at(ip(1), Some("bob"), now), None);
         assert_eq!(limiter.blocked_at(ip(2), Some("alice"), now), None);
+    }
+
+    /// They were all allowed before the first one was found wrong.
+    #[test]
+    fn attempts_made_together_are_judged_one_after_the_other() {
+        let (limiter, now) = (AttemptLimiter::new(3, BLOCK), Instant::now());
+        let verdicts = [(); 5].map(|()| limiter.failed_at(ip(1), "alice", now));
+        assert_eq!(verdicts, [None, None, None, Some(BLOCK), Some(BLOCK)]);
     }
 
     #[test]
@@ -192,7 +205,7 @@ mod tests {
     fn trying_many_accounts_blocks_the_address() {
         let (limiter, now) = (AttemptLimiter::new(1, BLOCK), Instant::now());
         for index in 0..SOURCE_FACTOR {
-            limiter.failed_at(ip(1), Some(&format!("user{index}")), now);
+            limiter.failed_at(ip(1), &format!("user{index}"), now);
         }
         assert!(limiter
             .blocked_at(ip(1), Some("never-tried"), now)

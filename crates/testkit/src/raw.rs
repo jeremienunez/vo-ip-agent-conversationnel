@@ -1,6 +1,6 @@
-//! REGISTER requests written by hand, for what a well-behaved phone never does.
+//! Requests written by hand, for what a well-behaved phone never does.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
 use md5::{Digest, Md5};
@@ -11,7 +11,7 @@ use voip_common::digest::ha1;
 
 use crate::DOMAIN;
 
-/// A phone that only registers, one datagram at a time.
+/// A phone that sends one datagram at a time.
 pub struct RawPhone {
     user: String,
     socket: UdpSocket,
@@ -19,7 +19,12 @@ pub struct RawPhone {
 
 impl RawPhone {
     pub async fn new(server: SocketAddr, user: &str) -> Self {
-        let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        Self::at(Ipv4Addr::LOCALHOST.into(), server, user).await
+    }
+
+    /// A phone at another address of this machine, such as 127.0.0.2.
+    pub async fn at(ip: IpAddr, server: SocketAddr, user: &str) -> Self {
+        let socket = UdpSocket::bind((ip, 0)).await.unwrap();
         socket.connect(server).await.unwrap();
         Self {
             user: user.to_string(),
@@ -29,31 +34,54 @@ impl RawPhone {
 
     /// Send a REGISTER and return the answer.
     pub async fn register(&self, authorization: Option<&str>) -> String {
+        self.send(&self.request("REGISTER", "", authorization))
+            .await;
+        self.receive().await.expect("no answer to REGISTER")
+    }
+
+    /// A new request, to the server or to one of its subscribers.
+    pub fn request(&self, method: &str, callee: &str, authorization: Option<&str>) -> String {
         let user = &self.user;
-        let contact = self.socket.local_addr().unwrap();
+        let me = self.socket.local_addr().unwrap();
         let (branch, tag, call_id) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let (uri, to) = if callee.is_empty() {
+            (DOMAIN.to_string(), format!("{user}@{DOMAIN}"))
+        } else {
+            (format!("{callee}@{DOMAIN}"), format!("{callee}@{DOMAIN}"))
+        };
         let authorization = authorization
             .map(|value| format!("Authorization: {value}\r\n"))
             .unwrap_or_default();
-        let request = format!(
-            "REGISTER sip:{DOMAIN} SIP/2.0\r\n\
-             Via: SIP/2.0/UDP {contact};branch=z9hG4bK{branch}\r\n\
+        format!(
+            "{method} sip:{uri} SIP/2.0\r\n\
+             Via: SIP/2.0/UDP {me};branch=z9hG4bK{branch}\r\n\
              Max-Forwards: 70\r\n\
              From: <sip:{user}@{DOMAIN}>;tag={tag}\r\n\
-             To: <sip:{user}@{DOMAIN}>\r\n\
+             To: <sip:{to}>\r\n\
              Call-ID: {call_id}\r\n\
-             CSeq: 1 REGISTER\r\n\
-             Contact: <sip:{user}@{contact}>\r\n\
+             CSeq: 1 {method}\r\n\
+             Contact: <sip:{user}@{me}>\r\n\
              Expires: 300\r\n\
              {authorization}Content-Length: 0\r\n\r\n"
-        );
-        self.socket.send(request.as_bytes()).await.unwrap();
-        let mut buffer = vec![0; 4096];
-        let length = tokio::time::timeout(Duration::from_secs(5), self.socket.recv(&mut buffer))
+        )
+    }
+
+    pub async fn send(&self, message: &str) {
+        self.socket.send(message.as_bytes()).await.unwrap();
+    }
+
+    /// Next message received. `None` when nothing comes.
+    pub async fn receive(&self) -> Option<String> {
+        self.receive_within(Duration::from_secs(5)).await
+    }
+
+    pub async fn receive_within(&self, delay: Duration) -> Option<String> {
+        let mut buffer = vec![0; 65_535];
+        let length = tokio::time::timeout(delay, self.socket.recv(&mut buffer))
             .await
-            .expect("no answer to REGISTER")
+            .ok()?
             .unwrap();
-        String::from_utf8(buffer[..length].to_vec()).unwrap()
+        Some(String::from_utf8(buffer[..length].to_vec()).unwrap())
     }
 }
 

@@ -1,3 +1,4 @@
+use std::net::IpAddr;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use dashmap::DashMap;
@@ -6,7 +7,7 @@ use rand::RngCore;
 use sha2::Sha256;
 
 use super::Credentials;
-use crate::message::{Method, SipUri};
+use crate::message::{Request, SipUri};
 use crate::token::{hex, random_token};
 
 /// After this delay a phone must answer a new challenge.
@@ -26,7 +27,9 @@ pub enum Verdict {
 ///
 /// A challenge carries its date and a signature, so the server keeps nothing
 /// about the requests that are not authenticated: sending many of them does
-/// not fill its memory.
+/// not fill its memory. It only serves the address it was sent to: whoever
+/// forges the source of a datagram never receives the challenge, and cannot
+/// make another phone look like an attacker.
 pub struct DigestServer {
     realm: String,
     opaque: String,
@@ -51,39 +54,40 @@ impl DigestServer {
         &self.realm
     }
 
-    /// Value of `WWW-Authenticate`. `stale` tells the phone that its password
-    /// is not the problem.
-    pub fn challenge(&self, stale: bool) -> String {
+    /// Value of `WWW-Authenticate`, for the phone at `source`. `stale` tells it
+    /// that its password is not the problem.
+    pub fn challenge(&self, source: IpAddr, stale: bool) -> String {
         format!(
             "Digest realm=\"{}\", nonce=\"{}\", opaque=\"{}\", algorithm=MD5, qop=\"auth\"{}",
             self.realm,
-            self.new_nonce(now()),
+            self.new_nonce(source, now()),
             self.opaque,
             if stale { ", stale=true" } else { "" }
         )
     }
 
-    /// Check a proof. `ha1` is `None` when the account does not exist, which
-    /// looks the same as a wrong password from the outside.
+    /// Check the proof that `source` gives with `request`. `ha1` is `None` when
+    /// the account does not exist, which looks the same as a wrong password
+    /// from the outside.
     pub fn verify(
         &self,
         credentials: &Credentials,
-        method: &Method,
-        request_uri: &SipUri,
+        request: &Request,
+        source: IpAddr,
         ha1: Option<&str>,
     ) -> Verdict {
-        self.verify_at(credentials, method, request_uri, ha1, now())
+        self.verify_at(credentials, request, source, ha1, now())
     }
 
     fn verify_at(
         &self,
         credentials: &Credentials,
-        method: &Method,
-        request_uri: &SipUri,
+        request: &Request,
+        source: IpAddr,
         ha1: Option<&str>,
         now: u64,
     ) -> Verdict {
-        let Some(issued) = self.issue_date(&credentials.nonce) else {
+        let Some(issued) = self.issue_date(&credentials.nonce, source) else {
             return Verdict::Stale;
         };
         if now.saturating_sub(issued) > NONCE_LIFETIME.as_secs() {
@@ -91,11 +95,11 @@ impl DigestServer {
         }
         // The proof covers this address: it must be the one of the request.
         let same_target = SipUri::parse(&credentials.uri)
-            .is_ok_and(|uri| uri.user == request_uri.user && uri.host == request_uri.host);
+            .is_ok_and(|uri| uri.user == request.uri.user && uri.host == request.uri.host);
         let (Some(ha1), true, true) = (ha1, credentials.realm == self.realm, same_target) else {
             return Verdict::Wrong;
         };
-        let expected = credentials.expected_response(ha1, method);
+        let expected = credentials.expected_response(ha1, &request.method);
         if !same_text(&expected, &credentials.response.to_ascii_lowercase()) {
             return Verdict::Wrong;
         }
@@ -122,25 +126,28 @@ impl DigestServer {
             .retain(|_, (issued, _)| now.saturating_sub(*issued) <= NONCE_LIFETIME.as_secs());
     }
 
-    /// `date` + random part + signature of both, in hexadecimal.
-    fn new_nonce(&self, date: u64) -> String {
-        let signed = format!("{date:016x}{}", random_token(8));
-        format!("{signed}{}", self.signature(&signed))
+    /// `date` + random part + signature of both and of the address, in
+    /// hexadecimal.
+    fn new_nonce(&self, source: IpAddr, date: u64) -> String {
+        let visible = format!("{date:016x}{}", random_token(8));
+        format!("{visible}{}", self.signature(&visible, source))
     }
 
-    /// Date of a nonce of this server, `None` for any other text.
-    fn issue_date(&self, nonce: &str) -> Option<u64> {
-        let (signed, signature) = nonce.split_at_checked(32)?;
-        if !same_text(&self.signature(signed), signature) {
+    /// Date of a nonce that this server sent to `source`, `None` for any other
+    /// text.
+    fn issue_date(&self, nonce: &str, source: IpAddr) -> Option<u64> {
+        let (visible, signature) = nonce.split_at_checked(32)?;
+        if !same_text(&self.signature(visible, source), signature) {
             return None;
         }
-        u64::from_str_radix(signed.get(..16)?, 16).ok()
+        u64::from_str_radix(visible.get(..16)?, 16).ok()
     }
 
-    fn signature(&self, text: &str) -> String {
+    fn signature(&self, text: &str, source: IpAddr) -> String {
         let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&self.secret)
             .unwrap_or_else(|_| unreachable!("HMAC accepts keys of any length"));
         mac.update(text.as_bytes());
+        mac.update(source.to_canonical().to_string().as_bytes());
         hex(&mac.finalize().into_bytes()[..16])
     }
 }
@@ -164,9 +171,16 @@ fn same_text(a: &str, b: &str) -> bool {
 mod tests {
     use super::super::{answer_challenge, credentials::md5_hex, Login};
     use super::*;
+    use crate::message::Method;
 
-    fn uri() -> SipUri {
-        SipUri::parse("sip:pbx.test").unwrap()
+    const PHONE: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(192, 0, 2, 1));
+
+    fn request(method: Method, uri: &str) -> Request {
+        Request::new(method, SipUri::parse(uri).unwrap())
+    }
+
+    fn register() -> Request {
+        request(Method::Register, "sip:pbx.test")
     }
 
     fn prove(server: &DigestServer, password: &str) -> Credentials {
@@ -174,14 +188,14 @@ mod tests {
             username: "alice".into(),
             password: password.into(),
         };
-        let answer =
-            answer_challenge(&server.challenge(false), &login, &Method::Register, &uri()).unwrap();
-        Credentials::parse(&answer).unwrap()
+        let (challenge, request) = (server.challenge(PHONE, false), register());
+        let answer = answer_challenge(&challenge, &login, &request.method, &request.uri);
+        Credentials::parse(&answer.unwrap()).unwrap()
     }
 
     fn check(server: &DigestServer, credentials: &Credentials) -> Verdict {
         let ha1 = md5_hex("alice:pbx.test:secret");
-        server.verify(credentials, &Method::Register, &uri(), Some(&ha1))
+        server.verify(credentials, &register(), PHONE, Some(&ha1))
     }
 
     #[test]
@@ -189,7 +203,7 @@ mod tests {
         let server = DigestServer::new("pbx.test");
         assert_eq!(check(&server, &prove(&server, "secret")), Verdict::Accepted);
         assert_eq!(check(&server, &prove(&server, "guess")), Verdict::Wrong);
-        let unknown = server.verify(&prove(&server, "secret"), &Method::Register, &uri(), None);
+        let unknown = server.verify(&prove(&server, "secret"), &register(), PHONE, None);
         assert_eq!(unknown, Verdict::Wrong);
     }
 
@@ -212,11 +226,28 @@ mod tests {
         let server = DigestServer::new("pbx.test");
         let ha1 = md5_hex("alice:pbx.test:secret");
         let proof = prove(&server, "secret");
-        let invite = server.verify(&proof, &Method::Invite, &uri(), Some(&ha1));
-        assert_eq!(invite, Verdict::Wrong);
-        let elsewhere = SipUri::parse("sip:bob@pbx.test").unwrap();
-        let moved = server.verify(&proof, &Method::Register, &elsewhere, Some(&ha1));
-        assert_eq!(moved, Verdict::Wrong);
+        for other in [
+            request(Method::Invite, "sip:pbx.test"),
+            request(Method::Register, "sip:bob@pbx.test"),
+        ] {
+            let verdict = server.verify(&proof, &other, PHONE, Some(&ha1));
+            assert_eq!(verdict, Verdict::Wrong);
+        }
+    }
+
+    #[test]
+    fn a_challenge_only_serves_the_address_it_was_sent_to() {
+        let server = DigestServer::new("pbx.test");
+        let ha1 = md5_hex("alice:pbx.test:secret");
+        let verdict_at = |source: &str, password| {
+            let proof = prove(&server, password);
+            server.verify(&proof, &register(), source.parse().unwrap(), Some(&ha1))
+        };
+        assert_eq!(verdict_at("192.0.2.2", "secret"), Verdict::Stale);
+        // Nothing is said of the password either.
+        assert_eq!(verdict_at("192.0.2.2", "guess"), Verdict::Stale);
+        // The same address, as a socket open to both versions of IP shows it.
+        assert_eq!(verdict_at("::ffff:192.0.2.1", "secret"), Verdict::Accepted);
     }
 
     #[test]
@@ -226,14 +257,14 @@ mod tests {
         let ha1 = md5_hex("alice:pbx.test:secret");
         let later = now() + NONCE_LIFETIME.as_secs() + 1;
         assert_eq!(
-            server.verify_at(&proof, &Method::Register, &uri(), Some(&ha1), later),
+            server.verify_at(&proof, &register(), PHONE, Some(&ha1), later),
             Verdict::Stale
         );
         for forged in [
             "",
             "é",
             &"0f".repeat(32),
-            &DigestServer::new("pbx.test").new_nonce(now()),
+            &DigestServer::new("pbx.test").new_nonce(PHONE, now()),
         ] {
             proof.nonce = forged.to_string();
             assert_eq!(check(&server, &proof), Verdict::Stale, "{forged}");

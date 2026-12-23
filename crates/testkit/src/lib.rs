@@ -10,7 +10,7 @@
 //! | `tone`        | Tones, recognisable once received                       |
 //! | `voice`       | Recorded voices, compared with what was heard           |
 //! | `program`     | One of our programs, run as in production              |
-//! | `raw`         | REGISTER requests written by hand                       |
+//! | `raw`         | Requests written by hand                                |
 //! | `certificate` | Certificate of the service, for the calls over TLS      |
 
 mod audio;

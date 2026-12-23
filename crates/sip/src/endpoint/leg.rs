@@ -170,22 +170,27 @@ impl CallLeg {
 
     /// Refuse the call.
     pub async fn reject(&self, status: StatusCode) {
-        self.reject_with(status, None).await;
+        if let Some(invite) = self.finish_received() {
+            invite.respond(self.refusal(&invite, status)).await;
+        }
     }
 
-    /// Refuse the call and say more in a header, such as a challenge.
-    pub async fn reject_with(&self, status: StatusCode, header: Option<(&'static str, String)>) {
+    /// Refuse the call of someone who did not prove who they are, and remember
+    /// nothing of it. The header says more, such as a challenge.
+    pub async fn dismiss(&self, status: StatusCode, header: Option<(&'static str, String)>) {
         let Some(invite) = self.finish_received() else {
             return;
         };
-        let mut response = invite
-            .request
-            .response(status)
-            .with_to_tag(&self.inner.id.0);
+        let mut response = self.refusal(&invite, status);
         if let Some((name, value)) = header {
             response.headers.push(name, value);
         }
-        invite.respond(response).await;
+        invite.dismiss(response).await;
+    }
+
+    fn refusal(&self, invite: &ServerTransaction, status: StatusCode) -> Response {
+        let response = invite.request.response(status);
+        response.with_to_tag(&self.inner.id.0)
     }
 
     // ----- During the call -----
@@ -420,9 +425,6 @@ impl CallLeg {
             free
         };
         if accepted {
-            if transaction.request.method == Method::Invite {
-                transaction.reply(StatusCode::TRYING).await;
-            }
             self.notify(LegEvent::Offer {
                 sdp: transaction.request.sdp(),
             });
@@ -453,11 +455,8 @@ impl CallLeg {
         let Some(invite) = self.finish_received() else {
             return;
         };
-        let response = invite
-            .request
-            .response(StatusCode::REQUEST_TERMINATED)
-            .with_to_tag(&self.inner.id.0);
-        invite.respond(response).await;
+        let refusal = self.refusal(&invite, StatusCode::REQUEST_TERMINATED);
+        invite.respond(refusal).await;
         self.notify(LegEvent::Ended {
             status: Some(StatusCode::REQUEST_TERMINATED),
             reason: "cancelled".into(),

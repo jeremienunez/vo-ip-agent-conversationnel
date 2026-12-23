@@ -61,6 +61,23 @@ impl ServerTransaction {
         self.respond(self.request.response(status)).await;
     }
 
+    /// Answer once and forget the request. If the answer is lost, the other
+    /// party sends its request again, and gets another one.
+    ///
+    /// This is for those who did not prove who they are (RFC 3261 §26.3.2.4):
+    /// an answer that is remembered takes memory, and one that is repeated
+    /// lets them drown someone else in answers, by forging their address.
+    pub async fn dismiss(self: &Arc<Self>, response: Response) {
+        let told_to_wait = self.sent.lock().last.is_some();
+        if told_to_wait {
+            // They do not send their request again any more.
+            return self.respond(response).await;
+        }
+        self.sent.lock().status = Some(response.status);
+        self.shared.servers.remove(&self.key);
+        self.send(&response.to_bytes().into()).await;
+    }
+
     /// Send a response. Only the first final one counts.
     pub async fn respond(self: &Arc<Self>, response: Response) {
         let data: Arc<[u8]> = response.to_bytes().into();
@@ -78,6 +95,19 @@ impl ServerTransaction {
         self.send(&data).await;
         if !response.status.is_provisional() {
             tokio::spawn(Arc::clone(self).conclude(response.status, data));
+        }
+    }
+
+    /// Tell the other party to wait, unless it is answered quickly: it repeats
+    /// an INVITE until then (RFC 3261 §17.2.1).
+    pub(super) async fn ask_to_wait(self: Arc<Self>) {
+        sleep(self.shared.timers.patience()).await;
+        let answered = {
+            let sent = self.sent.lock();
+            sent.last.is_some() || sent.status.is_some()
+        };
+        if !answered {
+            self.reply(StatusCode::TRYING).await;
         }
     }
 

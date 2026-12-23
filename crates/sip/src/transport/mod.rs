@@ -5,9 +5,11 @@
 //! | `udp`     | One datagram, one message         |
 //! | `stream`  | TCP and TLS connections           |
 //! | `framing` | Find the messages in a TCP stream |
+//! | `places`  | How many connections, and whose   |
 //! | `tls`     | Certificates                      |
 
 mod framing;
+mod places;
 mod stream;
 mod tls;
 mod udp;
@@ -20,12 +22,13 @@ use std::sync::Arc;
 use dashmap::DashMap;
 use thiserror::Error;
 use tokio::net::{TcpListener, UdpSocket};
-use tokio::sync::{mpsc, Semaphore};
+use tokio::sync::mpsc;
 use tokio_rustls::rustls;
 use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
 use crate::message::{Message, Params, Via};
+use places::Places;
 
 pub use tls::{server_config, trusting_client_config, TlsError};
 
@@ -34,6 +37,8 @@ pub use tls::{server_config, trusting_client_config, TlsError};
 const BACKLOG: usize = 4096;
 /// Connections accepted at the same time.
 const MAX_CONNECTIONS: usize = 8192;
+/// And from the same address. The phones of an office often share one.
+const MAX_CONNECTIONS_PER_SOURCE: usize = 1024;
 
 /// Ports tried when any will do: one that is free for UDP can be taken for
 /// TCP.
@@ -138,7 +143,7 @@ struct Shared {
     udp: UdpSocket,
     /// Queue of the messages to write on each open connection.
     connections: DashMap<Peer, mpsc::Sender<Arc<[u8]>>>,
-    slots: Arc<Semaphore>,
+    places: Arc<Places>,
     received: mpsc::Sender<Received>,
     tls_client: Option<Arc<rustls::ClientConfig>>,
     advertised: SocketAddr,
@@ -167,7 +172,7 @@ impl Transport {
         let shared = Arc::new(Shared {
             udp,
             connections: DashMap::new(),
-            slots: Arc::new(Semaphore::new(MAX_CONNECTIONS)),
+            places: Places::new(MAX_CONNECTIONS, MAX_CONNECTIONS_PER_SOURCE),
             received: received_tx,
             tls_client: config.tls_client,
             advertised: SocketAddr::new(config.advertised_ip, port),

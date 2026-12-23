@@ -147,6 +147,9 @@ impl TransactionLayer {
         let transaction =
             ServerTransaction::new(Arc::clone(&self.shared), key.clone(), request, peer);
         self.shared.servers.insert(key, Arc::clone(&transaction));
+        if transaction.request.method == Method::Invite {
+            tokio::spawn(Arc::clone(&transaction).ask_to_wait());
+        }
         Some(TransactionEvent::Request(transaction))
     }
 
