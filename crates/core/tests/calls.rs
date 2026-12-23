@@ -196,6 +196,22 @@ async fn keys_pressed_are_passed_on() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_phone_that_disappeared_does_not_hold_the_other_one() {
+    let world = World::new(&["bob"]);
+    let id = world.talk("alice", "bob").await;
+    world.lines.unplugged.lock().push("bob".into());
+    for key in ["1", "2", "3", "4", "5"] {
+        let content_type = "application/dtmf-relay".to_string();
+        let body = key.into();
+        let key = LineEvent::Info { content_type, body };
+        world.event("alice", key).await;
+    }
+    world.hang_up("alice").await;
+    sleep(Duration::from_secs(3)).await;
+    world.assert_over(id, None, "caller hung up");
+}
+
+#[tokio::test(start_paused = true)]
 async fn calls_that_last_or_go_silent_are_cut() {
     let world = World::new(&["bob"]);
     let id = world.talk("alice", "bob").await;

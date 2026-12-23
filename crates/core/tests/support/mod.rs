@@ -31,6 +31,8 @@ pub struct Lines {
     pub stubborn: Mutex<Vec<String>>,
     /// Lines whose caller hung up just before the answer.
     pub gone: Mutex<Vec<String>>,
+    /// Lines whose phone does not answer any more.
+    pub unplugged: Mutex<Vec<String>>,
     /// The first reports of a transfer take longer than the next ones.
     pub slow_reports: Mutex<bool>,
 }
@@ -38,6 +40,13 @@ pub struct Lines {
 impl Lines {
     fn note(&self, action: String) {
         self.log.lock().push(action);
+    }
+
+    /// Wait for the answer of a phone.
+    async fn answered(&self, line: &LineId) {
+        if self.unplugged.lock().contains(&line.0) {
+            std::future::pending::<()>().await;
+        }
     }
 
     /// Something happens on a line.
@@ -86,10 +95,12 @@ impl PhoneLines for Lines {
 
     async fn hang_up(&self, line: &LineId) {
         self.note(format!("hang up {line}"));
+        self.answered(line).await;
     }
 
     async fn offer_media(&self, line: &LineId, sdp: &str) -> Result<Option<String>, LineError> {
         self.note(format!("offer {line} {sdp}"));
+        self.answered(line).await;
         if self.stubborn.lock().contains(&line.0) {
             return Err(LineError("refused".into()));
         }
@@ -113,6 +124,7 @@ impl PhoneLines for Lines {
     async fn send_info(&self, line: &LineId, content_type: &str, body: Vec<u8>) {
         let body = String::from_utf8_lossy(&body).into_owned();
         self.note(format!("info {line} {content_type} {body}"));
+        self.answered(line).await;
     }
 
     fn find(&self, name: &DialogName) -> Option<LineId> {
@@ -274,6 +286,7 @@ impl World {
             listeners: Mutex::default(),
             stubborn: Mutex::default(),
             gone: Mutex::default(),
+            unplugged: Mutex::default(),
             slow_reports: Mutex::default(),
         });
         let media = Arc::new(Media::default());
