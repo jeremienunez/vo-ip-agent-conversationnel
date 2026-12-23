@@ -59,6 +59,7 @@ only when its variable is set.
 | `crates/api` | The REST API (program `voip-api`) |
 | `crates/common` | Settings, storage, events, telemetry, gRPC contracts |
 | `crates/testkit` | Softphones for the tests, load measurement |
+| `features/` | What the service does, as scenarios in plain English that the tests play |
 | `config/` | Settings of the development environment |
 | `docs/` | [Architecture, decisions, development, project](docs/README.md) |
 | `scripts/` | Bootstrap, development certificate, smoke test, release notes |
@@ -184,6 +185,7 @@ The most useful ones:
 make help               # every command
 make lint               # format, Clippy, documentation
 make test               # what needs nothing installed, real calls included
+make behaviour          # the scenarios of features/, sentence by sentence
 make coverage           # every test, with PostgreSQL, NATS and SIPp
 make audit              # vulnerabilities and licenses of the dependencies
 make load CALLS=500     # how many conversations can this machine carry?

@@ -8,6 +8,7 @@
 | `crates/sip/tests/` | La pile SIP : appels, authentification, transferts, réseau qui perd ou répète | – |
 | `crates/media/tests/` | Le relais audio, sur de vrais ports | – |
 | `crates/core/tests/` | Les règles, avec de faux téléphones et une horloge accélérée | – |
+| `features/` | Ce que fait le service, en scénarios lisibles par tous, joués par `crates/signalling/tests/behaviour/` | – |
 | `crates/signalling/tests/` | Le serveur complet : appels, transferts, chiffrement, enregistrements, attaques, interface de contrôle, programme | – |
 | `crates/signalling/tests/events.rs` | Les événements publiés | NATS |
 | `crates/signalling/tests/sipp.rs` | Appels avec SIPp, une pile SIP indépendante, en UDP, TCP et TLS ; 1 000 appels à 100 par seconde | `sipp` |
@@ -17,6 +18,30 @@
 `crates/testkit` fournit le serveur et les téléphones de ces tests. Ils utilisent les mêmes piles que le serveur : une erreur commise des deux côtés leur échapperait. C'est la raison d'être des tests SIPp.
 
 Le son est vérifié pour de bon : chaque téléphone émet une note différente, et le test cherche dans ce qu'il reçoit la note de l'autre.
+
+## Les scénarios (BDD)
+
+`features/` décrit le comportement attendu en anglais courant, au format Gherkin (`Given` / `When` / `Then`). Chaque scénario est joué sur un vrai serveur, avec de vrais appels entre téléphones simulés :
+
+```gherkin
+Scenario: The new person does not take the call
+  When Bob transfers the call to Carol
+  And Carol declines, being busy
+  Then Bob is told that the transfer failed
+  And Alice and Bob hear each other
+```
+
+| Fichier de `features/` | Sujet | Ce que font ses phrases |
+|------------------------|-------|-------------------------|
+| `registration.feature` | Enregistrer un téléphone, mots de passe | `steps/registration.rs` |
+| `calls.feature` | Appeler, répondre, refuser, raccrocher | `steps/calls.rs` |
+| `hold.feature` | Mettre en attente, reprendre | `steps/hold.rs` |
+| `transfer.feature` | Transférer, avec ou sans annonce | `steps/transfer.rs` |
+| `privacy.feature` | Chiffrement | `steps/privacy.rs` |
+
+`make behaviour` les joue et affiche chaque phrase ; `make test` et la CI les jouent aussi. Une phrase que personne ne comprend est un échec.
+
+Pour ajouter un comportement : écrire d'abord le scénario et le voir échouer, ajouter la phrase manquante dans `crates/signalling/tests/behaviour/steps/`, puis modifier le serveur. Un scénario parle de personnes et d'appels, jamais de SIP : les cas techniques restent dans les autres tests.
 
 ## Les lancer
 

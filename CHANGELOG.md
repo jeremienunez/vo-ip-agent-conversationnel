@@ -36,6 +36,8 @@ First version that carries calls.
 - Tests: softphones that check what they hear, SIPp over UDP, TCP and TLS, a
   thousand simultaneous calls, both programs run as in production; load
   measurement (`make load`)
+- Behaviour described in plain English (`features/`, Gherkin) and played on the
+  real service with Cucumber (`make behaviour`)
 - CI: coverage threshold, audit of the dependencies (`deny.toml`), image started
   and queried; weekly security check; publication of the image and of the notes
   on each version tag

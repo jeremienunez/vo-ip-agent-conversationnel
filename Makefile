@@ -3,7 +3,7 @@ CARGO ?= cargo
 MIN_COVERAGE ?= 90
 
 .DEFAULT_GOAL := help
-.PHONY: help bootstrap build fmt lint test test-integration coverage audit load up down
+.PHONY: help bootstrap build fmt lint test behaviour test-integration coverage audit load up down
 
 help: ## Show this list
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / { printf "  %-18s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -24,6 +24,9 @@ lint: ## Check the format, Clippy and the documentation
 
 test: ## Run the tests that need nothing installed
 	$(CARGO) test --workspace --locked
+
+behaviour: ## Play the scenarios of features/, and show each sentence
+	$(CARGO) test -p voip-signalling --locked --test behaviour
 
 # These two need PostgreSQL, NATS and SIPp: see docs/development/tests.md.
 test-integration: ## Run every test

@@ -75,6 +75,7 @@ time = { version = "0.3", features = ["formatting", "parsing", "serde"] }
 uuid = { version = "1.11", features = ["serde", "v4", "v7"] }
 
 # Tests
+cucumber = { version = "0.23", default-features = false, features = ["macros"] }
 proptest = "1.6"
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
 tempfile = "3.14"

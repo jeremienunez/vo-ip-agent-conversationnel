@@ -30,6 +30,7 @@ voip-sip = { path = "../sip" }
 rustix = { workspace = true }
 
 [dev-dependencies]
+cucumber = { workspace = true }
 prost = { workspace = true }
 tower = { workspace = true, features = ["util"] }
 voip-testkit = { path = "../testkit" }
