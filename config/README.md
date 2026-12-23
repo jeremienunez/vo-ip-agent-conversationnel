@@ -1,12 +1,12 @@
 # Configuration
 
-- `environments/` : modèles de fichiers `.env`. Copier `dev.env.template` en `.env` à la racine et renseigner les secrets localement.
-- `prometheus/` : collecte et règles d'alerte.
-- `grafana/` : sources de données et tableaux de bord.
-- `loki/`, `tempo/` : stockage des journaux et des traces pour le développement.
-- `docker/` : réservé aux variantes de Docker Compose. Le fichier principal est `docker-compose.yml`, à la racine.
+| Dossier | Contenu |
+|---------|---------|
+| `environments/` | Modèle de fichier `.env`. Copier `dev.env.template` en `.env` à la racine et y renseigner les secrets |
+| `tls/` | Certificat du serveur SIP, ignoré par Git |
+| `prometheus/` | Collecte des métriques et règles d'alerte |
+| `grafana/` | Sources de données et tableaux de bord |
+| `loki/`, `tempo/` | Stockage des journaux et des traces pour le développement |
 
-## Bonnes pratiques
-- Ne versionnez jamais les secrets effectifs. Utilisez des fichiers suffixés `.template`.
-- Documentez chaque variable dans un tableau (nom, description, défaut) dans `docs/architecture/deployment.md`.
-- Synchronisez la configuration avec Vault/Secrets Manager.
+- Aucun secret n'est versionné.
+- Chaque variable est décrite dans [`docs/architecture/deployment.md`](../docs/architecture/deployment.md).

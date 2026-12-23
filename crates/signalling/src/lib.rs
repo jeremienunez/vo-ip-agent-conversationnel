@@ -15,11 +15,14 @@
 //! | `config`       | Settings, from environment variables                    |
 //! | `adapters`     | Plug the rules of `voip-core` into the real world       |
 //! | `service`      | Assemble everything, start and stop in order            |
+//! | `open_files`   | Room for the sockets of many calls                      |
 //! | `housekeeping` | What must be done every few seconds                     |
 
 pub mod adapters;
 pub mod config;
 mod housekeeping;
+#[cfg(unix)]
+pub mod open_files;
 mod service;
 
 pub use service::SignallingService;

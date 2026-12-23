@@ -13,6 +13,8 @@ async fn main() -> Result<()> {
     let config = ServiceConfig::from_env(&env, "signalling-service");
     let sip = SipConfig::from_env(&env)?;
     let _telemetry = init_telemetry(&config.name, &config)?;
+    #[cfg(unix)]
+    voip_signalling::open_files::allow_as_many_as_possible();
 
     let context = init_service(&config).await?;
     let advertised_ip = sip.advertised_ip;

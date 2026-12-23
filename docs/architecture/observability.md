@@ -3,7 +3,7 @@
 ## 1. Journaux
 - Les services écrivent des journaux JSON sur la sortie standard. `LOG_LEVEL` règle le filtre.
 - Les mots de passe, jetons et URL avec identifiants n'y figurent pas.
-- À faire : `audit.log` des actions administratives, envoi vers Loki (aucun collecteur n'est configuré).
+- À faire : journal des actions administratives, envoi vers Loki (aucun collecteur n'est configuré).
 
 ## 2. Métriques Prometheus
 
@@ -26,24 +26,22 @@ API REST, sur `/metrics` : `voip_api_requests_total{method,route,status}` et `vo
 
 Les deux services exposent aussi `voip_process_resident_memory_bytes`, le temps processeur et les descripteurs ouverts.
 
-## 3. Traces Distribuées
+## 3. Événements
+
+Publiés sur NATS quand `NATS_URL` est défini, encodés en Protocol Buffers (`Event` de `crates/common/proto/common.proto`) :
+
+- `voip.call.started` (à la demande, puis quand le téléphone sonne), `answered`, `held`, `resumed`, `transferred`, `ended`, `failed` ;
+- `voip.registration.success`, `voip.registration.expired`.
+
+Les détails sont dans `metadata`. `correlation_id` est l'identifiant de l'appel ou de l'enregistrement.
+
+## 4. Traces
 - Export OTLP/gRPC vers Tempo quand `OTLP_ENDPOINT` est défini.
-- Les événements NATS portent l'identifiant de l'appel (`correlation_id`).
 - À faire : propagation W3C (`traceparent`) entre l'API et la signalisation.
 
-## 4. Alertes
+## 5. Alertes
 Les règles sont dans `config/prometheus/alerts.yml` : `HighCallSetupFailureRate`, `HighRTPPacketLoss`, `RegistrationDrop`, `APIErrorRate`, `CallJournalErrors`, `MemoryBudgetExceeded` et `ServiceDown`. Aucun Alertmanager n'est configuré.
 
-## 5. Tableau de Bord
-Le tableau « VoIP overview » est dans `config/grafana/dashboards/`. Vues visées :
-- Vue temps réel (nombre d'appels, MOS moyen, latence setup).
-- Vue capacité (utilisation trunks, CPU/GPU si transcodage).
-- Vue qualité (jitter, packet loss, retransmissions).
-- Vue mémoire (RSS par service, allocations cumulées, fragmentation, historiques).
+## 6. Tableau de bord
 
-## 6. Gestion des Logs (à faire)
-- Standardiser via `scripts/logging-config` (à créer).
-- Intégration Loki : promtail sidecar, retention 30 jours (diagnostic) / 365 jours (audit).
-- Conformité : purges automatisées, signature des fichiers d'audit.
-
-Mettre à jour ce document lors d'ajout de nouvelles métriques ou politiques d'alerte.
+« VoIP overview », dans `config/grafana/dashboards/` : appels en cours et par résultat, délai de réponse, pertes et gigue, enregistrements, requêtes de l'API, mémoire.

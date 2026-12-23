@@ -1,15 +1,17 @@
+# On every pull request and every change of `main`. Also called by release.yml.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -20,18 +22,27 @@ env:
 
 jobs:
   lint:
-    name: Format and Clippy
-    runs-on: ubuntu-latest
+    name: Format, Clippy, documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - run: cargo doc --workspace --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - name: The image is built with the Rust version of the project
+        run: |
+          version=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          grep -q "^FROM rust:$version-" Dockerfile
 
   test:
-    name: Tests
-    runs-on: ubuntu-latest
+    name: Tests and coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16-alpine
@@ -49,20 +60,52 @@ jobs:
     env:
       TEST_DATABASE_URL: postgresql://voip:voip@127.0.0.1:5432/voip_test
       TEST_NATS_URL: nats://127.0.0.1:4222
+      SIPP_VERSION: 3.8.1
+      SIPP_SHA256: ef2e158727f8b197a24c2bde93a9bfd333bddab8876a9d11538ef28f0a8ef4a5
     steps:
-      - uses: actions/checkout@v4
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - run: sudo apt-get update && sudo apt-get install -y sip-tester
-      - run: cargo test --workspace --locked -- --include-ignored
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install && rustup component add llvm-tools
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-llvm-cov@0.9
+      - name: Install SIPp
+        run: |
+          curl -fsSL -o sipp "https://github.com/SIPp/sipp/releases/download/v$SIPP_VERSION/sipp-linux-x86_64"
+          echo "$SIPP_SHA256  sipp" | sha256sum --check
+          sudo install sipp /usr/local/bin/sipp && rm sipp
+      - name: Run every test
+        run: make coverage
+      - name: Show the coverage
+        if: success() || failure()
+        run: |
+          { echo '```'; cargo llvm-cov report --ignore-filename-regex testkit --summary-only; echo '```'; } \
+            >> "$GITHUB_STEP_SUMMARY"
+
+  audit:
+    name: Dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-deny@0.22
+      - run: cargo deny --all-features check
 
   docker:
     name: Docker image
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # Of this run only: the containers disappear with it.
+      JWT_SECRET: smoke-test-0123456789-0123456789-jwt
+      INTERNAL_GRPC_TOKEN: smoke-test-0123456789-0123456789-grpc
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker compose --profile '*' config --quiet
-        env:
-          JWT_SECRET: only-used-to-validate-the-file
-          INTERNAL_GRPC_TOKEN: only-used-to-validate-the-file
-      - run: docker build --build-arg PROFILE=dev .
+      - run: docker compose build --build-arg PROFILE=dev signalling
+      - run: docker compose up --detach --no-build --wait --wait-timeout 120
+      - run: ./scripts/smoke-test.sh
+      - if: failure()
+        run: docker compose logs

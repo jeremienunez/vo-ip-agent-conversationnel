@@ -1,80 +1,58 @@
-# Vue d'Ensemble
+# Vue d'ensemble
 
-> **Ce qui existe aujourd'hui** : deux services. `voip-signalling` réunit le registrar SIP, le contrôle des appels (B2BUA) et le relais RTP, dans un seul processus. `voip-api` expose l'API REST et le pilote en gRPC. Voir la section 6. Le reste de ce document décrit la cible.
+## 1. Les services
 
-## 1. Composants Principaux
-- **SIP Gateway** (`src/signalling`) : proxy/registrar SIP gérant REGISTER, INVITE, maintien de session, intégration avec le moteur de routage. Implémentation 100 % Rust (bibliothèque `rvoip`, runtime `tokio`, exposition `axum`). Kamailio reste en option de secours si un protocole critique manque.
-- **Media Relay** (`src/media`) : composant RTP (RTPengine ou pipeline Rust basé sur GStreamer-rs) assurant la négociation codec, chiffrement SRTP, enregistrement optionnel.
-- **Service Core** (`src/core`) : services partagés (authentification, configuration, gestion des sessions, orchestrations workflows) en Rust (`tokio`, `sqlx`, `redis-rs`).
-- **API Platform** (`src/api`) : APIs REST/gRPC exposant provisioning, reporting, intégrations tierces via `axum`/`actix-web` et `tonic`.
-- **Observability Stack** : Prometheus, Grafana, Loki, Tempo; collecteurs d'événements et dashboards.
-- **Data Layer** : PostgreSQL, Redis, object storage (MinIO/S3), message broker (NATS/Kafka) pour les événements asynchrones.
+- **`voip-signalling`** : le central téléphonique. Les téléphones s'y enregistrent, ses appels y passent, son et signalisation. Un seul processus.
+- **`voip-api`** : l'API REST. Elle ne possède aucun appel : elle pilote `voip-signalling` en gRPC, et lit PostgreSQL.
 
-## 2. Flux d'Appels (résumé)
-1. Le terminal SIP envoie un `REGISTER` au SIP Gateway.
-2. Le Gateway valide l'identité via le Service Core (OAuth/LDAP) puis stocke l'état en Redis.
-3. Lors d'un appel sortant (`INVITE`), le moteur de routage calcule la destination (agent, file, trunk).
-4. Le Media Relay négocie la session RTP et relaye les paquets entre terminaux/opérateurs.
-5. Les événements (états appels, erreurs) sont transmis au bus d'événements et journalisés.
-6. Les métriques sont exposées à Prometheus, les logs routés vers Loki, les traces vers Tempo.
+PostgreSQL (comptes, journal des appels), NATS (événements), Consul (annuaire de services) et le collecteur de traces sont facultatifs.
 
-## 3. Diagrammes
-Les diagrammes de séquence et de déploiement sont fournis dans `docs/architecture/diagrams/`. Utiliser PlantUML/Mermaid. Exemple de séquence d'appel (Mermaid) :
+## 2. Le découpage du code
 
 ```mermaid
-sequenceDiagram
-    participant UA1 as User Agent A
-    participant SIPGW as SIP Gateway
-    participant CORE as Service Core
-    participant UA2 as User Agent B
-    participant MEDIA as Media Relay
-
-    UA1->>SIPGW: INVITE
-    SIPGW->>CORE: Lookup routing
-    CORE-->>SIPGW: Route to UA2
-    SIPGW->>UA2: INVITE
-    UA2-->>SIPGW: 200 OK + SDP
-    SIPGW-->>UA1: 200 OK + SDP
-    UA1->>MEDIA: RTP Stream (SRTP)
-    UA2->>MEDIA: RTP Stream (SRTP)
-    MEDIA-->>UA1: RTP Relay
-    MEDIA-->>UA2: RTP Relay
-    UA1->>SIPGW: BYE
-    SIPGW->>UA2: BYE
+graph TD
+    API[crates/api<br/>API REST] --> COMMON
+    API -. gRPC .-> SIG
+    SIG[crates/signalling<br/>serveur SIP] --> CORE[crates/core<br/>règles du téléphone]
+    SIG --> SIP[crates/sip<br/>pile SIP]
+    SIG --> MEDIA[crates/media<br/>pile média]
+    SIG --> COMMON[crates/common<br/>réglages, stockage, événements]
 ```
 
-## 4. Cadre Technologique Proposé
-| Domaine | Technologie | Justification |
-|---------|-------------|---------------|
-| SIP Gateway | `rvoip` + `tokio` + `axum` (fallback Kamailio si besoin) | Stack unifiée Rust, performances correctes, maintenance simplifiée |
-| Media Relay | RTPengine piloté par service Rust | Support SRTP, intégration SIP éprouvée |
-| Services métiers | Rust (Axum/Actix Web, Tonic) | Sécurité mémoire, performance, tooling async |
-| Message broker | NATS ou Kafka | Distribution événements temps réel |
-| BDD | PostgreSQL + TimescaleDB | Schémas relationnels et séries temporelles |
-| Cache | Redis | Sessions, throttling |
-| Observabilité | Prometheus, Grafana, Loki, Tempo | Stack CNCF éprouvée |
+Une flèche signifie « dépend de ». `core`, `sip` et `media` ne dépendent d'aucun autre crate du projet, et s'ignorent mutuellement.
 
-## 5. Conventions de Développement
-- Services containerisés (Docker) construits avec `cargo-chef` pour optimiser les builds.
-- Communication interne en gRPC (`tonic`) pour performance, REST (`axum`/`actix-web`) pour exposition externe.
-- Configuration 12-factor, secrets via Vault/Sealed Secrets.
-- Tests contractuels entre services via `prost` + `tonic` reflect ou Pact-Rust.
-- **Profilage mémoire obligatoire** : `cargo miri`, `cargo valgrind`, `heaptrack` intégrés aux pipelines; seuils RSS documentés et surveillés par service.
+### Les règles : `crates/core`
 
-## 6. Architecture en place
+| Dossier | Contenu |
+|---------|---------|
+| `domain/` | Les mots du métier : adresse, téléphone, appel, qualité |
+| `ports/` | Ce dont les règles ont besoin, sous forme de traits : `AccountStore`, `PhoneLines`, `MediaGateway`, `Observer` |
+| `usecases/` | Ce que le service fait : enregistrer un téléphone (`phone_book`), freiner les essais de mot de passe (`limit_attempts`), mener un appel (`calls/`) |
 
-| Module de `crates/signalling` | Rôle |
-|--------|------|
-| `sip` | Messages SIP entrants : authentification, REGISTER, INVITE, événements |
-| `accounts` | Secrets Digest, depuis la configuration ou PostgreSQL |
-| `location` | Où joindre chaque abonné (contacts enregistrés) |
-| `engine` | Déroulement d'un appel : sonnerie, réponse, mise en relation, fin |
-| `legs` | Aiguille les événements SIP vers l'appel concerné |
-| `calls` | État des appels, métriques, événements NATS, journal |
-| `grpc` | Interface de contrôle utilisée par l'API |
-| `admin` | `/health` et `/metrics` |
+`usecases/calls/` suit la vie d'un appel : `ringing` (qui sonne, qui répond), `conversation` (attente, reprise, touches, fin), `transfer`, `party` (un interlocuteur), `registry` (les appels en cours), `service` (l'ensemble).
 
-Chaque appel est composé de deux dialogues SIP indépendants, un par téléphone, et `crates/media` relaie le RTP entre eux :
+### Le monde réel : `crates/signalling/src/adapters`
+
+| Module | Port de `core` | Relie à |
+|--------|----------------|---------|
+| `sip/` | `PhoneLines` | Les téléphones, avec `crates/sip` |
+| `media` | `MediaGateway` | Le son, avec `crates/media` |
+| `accounts` | `AccountStore` | La configuration et PostgreSQL |
+| `observers/` | `Observer` | Prometheus, NATS, PostgreSQL |
+| `grpc/` | – | L'API REST |
+| `http_admin` | – | `/health` et `/metrics` |
+
+`service.rs` assemble le tout, démarre et arrête dans l'ordre.
+
+### Les protocoles : `crates/sip` et `crates/media`
+
+`crates/sip` a un dossier par couche de la RFC 3261, de la plus basse à la plus haute : `message`, `auth`, `transport` (UDP, TCP, TLS), `transaction` (retransmissions, délais), `dialog`, `endpoint` (ce que voit l'application).
+
+`crates/media` : `sdp` (descriptions), `negotiation` (accord sur les codecs et le chiffrement), `codec` (G.711), `rtp`, `srtp`, `relay` (ports UDP et transmission).
+
+## 3. Un appel
+
+Chaque appel est fait de deux dialogues SIP indépendants, un par téléphone. Le serveur est l'interlocuteur de chacun, et relaie le son :
 
 ```mermaid
 sequenceDiagram
@@ -85,9 +63,9 @@ sequenceDiagram
     A->>S: INVITE
     S-->>A: 401 + défi Digest
     A->>S: INVITE + réponse Digest
-    S-->>A: 180 Ringing
     S->>B: INVITE
     B-->>S: 180 Ringing
+    S-->>A: 180 Ringing
     B-->>S: 200 OK
     S-->>A: 200 OK
     A->>S: RTP
@@ -98,4 +76,19 @@ sequenceDiagram
     S->>B: BYE
 ```
 
-Maintenir ce document synchronisé avec les décisions ADR.
+Le transfert remplace un des deux dialogues pendant que l'autre continue : la personne qui reste ne perd pas la communication. Les deux premiers gardent la leur jusqu'à ce que la nouvelle personne réponde ; si elle ne répond pas, rien n'a changé.
+
+## 4. Les protections
+
+| Risque | Réponse | Où |
+|--------|---------|----|
+| Deviner un mot de passe | Attente après trop d'échecs, par compte et par adresse | `core/usecases/limit_attempts` |
+| Rejouer un enregistrement capturé | Un compteur par défi Digest | `sip/auth/server` |
+| Se faire passer pour un autre abonné | L'identité prouvée doit être celle annoncée | `adapters/sip/identity` |
+| Écouter ou injecter du son | Seules les adresses liées à l'appel sont acceptées ; SRTP avec protection contre le rejeu | `media/relay/gate`, `media/srtp` |
+| Prendre l'appel de quelqu'un d'autre | Un transfert ne vise que ses propres appels | `core/usecases/calls/transfer` |
+| Saturer le serveur | Connexions, tailles de message et files bornées | `sip/transport`, `sip/transaction` |
+
+## 5. Ce qui n'existe pas
+
+Trunks opérateurs, routage, files d'attente, enregistrement, messagerie, WebRTC, plusieurs instances. Voir [`TODO.md`](../../TODO.md).

@@ -13,12 +13,13 @@ use std::time::Duration;
 use tokio::process::{Child, Command};
 use tokio::time::{sleep, timeout};
 
-use voip_testkit::{free_port, Platform, Protocol, DOMAIN};
+use voip_testkit::{free_port, Certificate, Platform, Protocol, DOMAIN};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 
 /// A phone played by SIPp.
-struct SippPhone {
+struct SippPhone<'a> {
+    certificate: &'a Certificate,
     server: SocketAddr,
     protocol: Protocol,
     user: &'static str,
@@ -37,9 +38,10 @@ const ONCE: Load = Load {
     per_second: 1,
 };
 
-impl SippPhone {
-    fn new(platform: &Platform, protocol: Protocol, user: &'static str) -> Self {
+impl<'a> SippPhone<'a> {
+    fn new(platform: &'a Platform, protocol: Protocol, user: &'static str) -> Self {
         Self {
+            certificate: &platform.certificate,
             server: platform.service.sip_addr(protocol),
             protocol,
             user,
@@ -69,6 +71,9 @@ impl SippPhone {
             .args(["-sf".as_ref(), scenario.as_os_str()])
             .args(["-inf".as_ref(), credentials.as_os_str()])
             .args(["-t", transport])
+            // Read over TLS only. SIPp has to present one: any will do.
+            .args(["-tls_cert".as_ref(), self.certificate.path().as_os_str()])
+            .args(["-tls_key".as_ref(), self.certificate.key().as_os_str()])
             .args(["-s", callee.unwrap_or("nobody")])
             // The Digest covers the request URI, which SIPp cannot guess.
             .args(["-auth_uri", &uri])
@@ -107,9 +112,10 @@ async fn succeed(name: &str, child: Child) {
 }
 
 /// Alice calls Bob, `load.calls` times.
-async fn alice_calls_bob(platform: &Platform, protocol: Protocol, load: Load) {
-    let alice = SippPhone::new(platform, protocol, "alice");
-    let bob = SippPhone::new(platform, protocol, "bob");
+async fn alice_calls_bob([alice, bob]: [Protocol; 2], load: Load) {
+    let platform = &Platform::start().await;
+    let alice = SippPhone::new(platform, alice, "alice");
+    let bob = SippPhone::new(platform, bob, "bob");
     alice.play("options").await;
     alice.play("register").await;
     bob.play("register").await;
@@ -130,13 +136,21 @@ async fn alice_calls_bob(platform: &Platform, protocol: Protocol, load: Load) {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs sipp"]
 async fn sipp_phones_call_each_other_over_udp() {
-    alice_calls_bob(&Platform::start().await, Protocol::Udp, ONCE).await;
+    alice_calls_bob([Protocol::Udp; 2], ONCE).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs sipp"]
 async fn sipp_phones_call_each_other_over_tcp() {
-    alice_calls_bob(&Platform::start().await, Protocol::Tcp, ONCE).await;
+    alice_calls_bob([Protocol::Tcp; 2], ONCE).await;
+}
+
+/// SIPp opens a connection per scenario, and the server never opens a TLS
+/// connection to a phone: Bob, who waits for calls, uses UDP.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs sipp"]
+async fn a_sipp_phone_calls_over_tls() {
+    alice_calls_bob([Protocol::Tls, Protocol::Udp], ONCE).await;
 }
 
 /// 1000 calls, up to a hundred new ones per second.
@@ -147,5 +161,5 @@ async fn many_calls_at_the_same_time() {
         calls: 1000,
         per_second: 100,
     };
-    alice_calls_bob(&Platform::start().await, Protocol::Udp, load).await;
+    alice_calls_bob([Protocol::Udp; 2], load).await;
 }

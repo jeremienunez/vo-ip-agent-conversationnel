@@ -34,7 +34,7 @@ secrets/
 *.valgrind
 
 # Test artifacts
-tarpaulin-report.html
+lcov.info
 cobertura.xml
 coverage/
 *.orig

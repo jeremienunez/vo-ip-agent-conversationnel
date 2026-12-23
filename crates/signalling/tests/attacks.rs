@@ -16,7 +16,7 @@ async fn attempt(phone: &RawPhone, user: &str, password: &str) -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn wrong_passwords_block_the_account_for_their_source() {
     let platform = Platform::start_with(&[("SIP_AUTH_MAX_FAILURES", "3")]).await;
-    let guesser = RawPhone::new(&platform, "alice").await;
+    let guesser = RawPhone::new(platform.sip_addr, "alice").await;
     for guess in ["alice", "1234", "password"] {
         let refused = attempt(&guesser, "alice", guess).await;
         assert!(refused.starts_with("SIP/2.0 401"), "{refused}");
@@ -38,7 +38,7 @@ async fn wrong_passwords_block_the_account_for_their_source() {
         .await;
 
     // The other phones behind the same address still register.
-    let bob = RawPhone::new(&platform, "bob").await;
+    let bob = RawPhone::new(platform.sip_addr, "bob").await;
     let accepted = attempt(&bob, "bob", "bob-pw").await;
     assert!(accepted.starts_with("SIP/2.0 200"), "{accepted}");
 }
@@ -47,7 +47,7 @@ async fn wrong_passwords_block_the_account_for_their_source() {
 async fn the_source_can_try_again_after_the_block() {
     let platform =
         Platform::start_with(&[("SIP_AUTH_MAX_FAILURES", "1"), ("SIP_AUTH_BLOCK_SECS", "1")]).await;
-    let phone = RawPhone::new(&platform, "alice").await;
+    let phone = RawPhone::new(platform.sip_addr, "alice").await;
     attempt(&phone, "alice", "typo").await;
     let blocked = attempt(&phone, "alice", "alice-pw").await;
     assert!(blocked.starts_with("SIP/2.0 503"), "{blocked}");
@@ -62,8 +62,8 @@ async fn the_source_can_try_again_after_the_block() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_captured_registration_cannot_be_replayed() {
     let platform = Platform::start().await;
-    let alice = RawPhone::new(&platform, "alice").await;
-    let thief = RawPhone::new(&platform, "alice").await;
+    let alice = RawPhone::new(platform.sip_addr, "alice").await;
+    let thief = RawPhone::new(platform.sip_addr, "alice").await;
 
     let challenge = alice.register(None).await;
     assert!(challenge.starts_with("SIP/2.0 401"), "{challenge}");

@@ -1,31 +1,46 @@
 CARGO ?= cargo
+# Lowest acceptable share of lines run by the tests, in percent.
+MIN_COVERAGE ?= 90
 
-.PHONY: fmt lint test test-integration miri build bootstrap check-memory
+.DEFAULT_GOAL := help
+.PHONY: help bootstrap build fmt lint test test-integration coverage audit load up down
 
-fmt:
+help: ## Show this list
+	@awk -F ':.*## ' '/^[a-z-]+:.*## / { printf "  %-18s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+bootstrap: ## Install the toolchain and the tools
+	./scripts/bootstrap.sh
+
+build: ## Build both programs, optimised
+	$(CARGO) build --release --locked --bin voip-signalling --bin voip-api
+
+fmt: ## Format the code
 	$(CARGO) fmt
 
-lint:
+lint: ## Check the format, Clippy and the documentation
 	$(CARGO) fmt --check
-	$(CARGO) clippy --workspace --all-targets --all-features -- -D warnings
+	$(CARGO) clippy --workspace --all-targets --all-features --locked -- -D warnings
+	RUSTDOCFLAGS="-D warnings" $(CARGO) doc --workspace --no-deps --locked
 
-test:
-	$(CARGO) test --workspace
+test: ## Run the tests that need nothing installed
+	$(CARGO) test --workspace --locked
 
-# Needs TEST_DATABASE_URL and TEST_NATS_URL, see tests/README.md
-test-integration:
-	$(CARGO) test --workspace -- --include-ignored
+# These two need PostgreSQL, NATS and SIPp: see docs/development/tests.md.
+test-integration: ## Run every test
+	$(CARGO) test --workspace --locked -- --include-ignored
 
-miri:
-	$(CARGO) miri test --workspace
+coverage: ## Run every test, and measure what they cover
+	$(CARGO) llvm-cov --workspace --locked --ignore-filename-regex testkit \
+		--fail-under-lines $(MIN_COVERAGE) -- --include-ignored
 
-build:
-	$(CARGO) build --workspace
+audit: ## Check the dependencies: vulnerabilities, licenses, origin
+	$(CARGO) deny --all-features check
 
-check-memory:
-	heaptrack --version >/dev/null 2>&1 || { echo "heaptrack not installed"; exit 1; }
-	$(CARGO) build --release --workspace
+load: ## Measure how many conversations this machine can carry
+	$(CARGO) run --release -p voip-testkit --example load -- $(or $(CALLS),200) $(or $(SECONDS),15)
 
-bootstrap:
-	rustup toolchain install $(shell awk -F '"' '/channel/ { print $$2 }' rust-toolchain.toml)
-	rustup component add rustfmt clippy miri
+up: ## Start the platform with Docker
+	docker compose up --detach --build --wait
+
+down: ## Stop it
+	docker compose down

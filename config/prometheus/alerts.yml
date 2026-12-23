@@ -41,7 +41,7 @@ groups:
         annotations:
           summary: Call records are not written to the database
 
-      # Budget of ADR-001: 250 MB per service.
+      # Budget of the specifications: 250 MB per service.
       - alert: MemoryBudgetExceeded
         expr: voip_process_resident_memory_bytes > 0.8 * 250e6
         for: 5m

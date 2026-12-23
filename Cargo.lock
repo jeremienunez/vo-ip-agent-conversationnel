@@ -3397,7 +3397,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "voip-api"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -3418,7 +3418,7 @@ dependencies = [
 
 [[package]]
 name = "voip-common"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-nats",
  "axum",
@@ -3450,7 +3450,7 @@ dependencies = [
 
 [[package]]
 name = "voip-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "dashmap",
@@ -3464,7 +3464,7 @@ dependencies = [
 
 [[package]]
 name = "voip-media"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -3482,14 +3482,16 @@ dependencies = [
 
 [[package]]
 name = "voip-signalling"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "axum",
  "dashmap",
  "parking_lot",
  "prometheus",
+ "prost 0.13.5",
  "prost-types 0.13.5",
+ "rustix 1.1.6",
  "serde_json",
  "time",
  "tokio",
@@ -3507,7 +3509,7 @@ dependencies = [
 
 [[package]]
 name = "voip-sip"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dashmap",
  "hmac 0.12.1",
@@ -3527,7 +3529,7 @@ dependencies = [
 
 [[package]]
 name = "voip-testkit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "md-5 0.10.6",
  "parking_lot",

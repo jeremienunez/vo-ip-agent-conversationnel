@@ -11,7 +11,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 publish = false
 edition = "2021"
 license = "MIT"
@@ -67,6 +67,7 @@ dashmap = "6.1"
 hostname = "0.4"
 parking_lot = "0.12"
 percent-encoding = "2.3"
+rustix = { version = "1.1", features = ["process"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "1.0"

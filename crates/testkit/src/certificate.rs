@@ -8,7 +8,7 @@ pub struct Certificate {
 }
 
 impl Certificate {
-    pub fn new() -> Self {
+    pub fn self_signed() -> Self {
         let directory = tempfile::tempdir().unwrap();
         let names = vec!["127.0.0.1".into(), crate::DOMAIN.into()];
         let certified = rcgen::generate_simple_self_signed(names).unwrap();

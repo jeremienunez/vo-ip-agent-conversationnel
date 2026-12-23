@@ -14,6 +14,15 @@ pub(super) struct Sockets {
     pub reports: UdpSocket,
 }
 
+impl Sockets {
+    async fn open(ip: IpAddr, port: u16) -> io::Result<Self> {
+        Ok(Self {
+            audio: UdpSocket::bind((ip, port)).await?,
+            reports: UdpSocket::bind((ip, port + 1)).await?,
+        })
+    }
+}
+
 /// Hands out the ports in turn, so that the late packets of a call do not
 /// reach the next one.
 pub(super) struct PortPool {
@@ -47,14 +56,11 @@ impl PortPool {
                 pair
             };
             let port = self.first + 2 * pair;
-            // Another program may use one of them.
-            let Ok(audio) = UdpSocket::bind((self.ip, port)).await else {
-                continue;
-            };
-            let Ok(reports) = UdpSocket::bind((self.ip, port + 1)).await else {
-                continue;
-            };
-            return Ok(Sockets { audio, reports });
+            match Sockets::open(self.ip, port).await {
+                // Another call or another program uses one of them.
+                Err(error) if error.kind() == io::ErrorKind::AddrInUse => {}
+                result => return result,
+            }
         }
         Err(io::Error::new(
             io::ErrorKind::AddrInUse,
@@ -82,6 +88,14 @@ mod tests {
         assert!(pool.open().await.is_err());
         drop(first);
         assert!(pool.open().await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn an_address_that_is_not_ours_is_not_tried_on_every_port() {
+        let elsewhere = Ipv4Addr::new(192, 0, 2, 1);
+        let pool = PortPool::new(elsewhere.into(), 41_021..=41_100);
+        let error = pool.open().await.err().unwrap();
+        assert_eq!(error.kind(), io::ErrorKind::AddrNotAvailable);
     }
 
     #[tokio::test]

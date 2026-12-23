@@ -6,8 +6,8 @@
 //!
 //! Starts a server, puts the given number of pairs of phones in conversation
 //! for the given number of seconds, then tells what was lost on the way. The
-//! phones run in the same program: the server alone needs about half of the
-//! processor time shown.
+//! phones run in the same program: the server alone needs less than what is
+//! shown.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -50,6 +50,9 @@ async fn main() {
         let cores = (after - before) / duration.as_secs_f64();
         println!("processor: {cores:.2} cores, phones included");
     }
+    if let Some(megabytes) = memory_peak() {
+        println!("memory: {megabytes:.0} MB at most, phones included");
+    }
     platform.service.shut_down().await;
 }
 
@@ -67,4 +70,14 @@ fn processor_time() -> Option<f64> {
     let user: f64 = fields.get(11)?.parse().ok()?;
     let system: f64 = fields.get(12)?.parse().ok()?;
     Some((user + system) / TICKS_PER_SECOND)
+}
+
+/// Most memory this program ever had, on Linux.
+fn memory_peak() -> Option<f64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let peak = status
+        .lines()
+        .find_map(|line| line.strip_prefix("VmHWM:"))?;
+    let kilobytes: f64 = peak.trim().strip_suffix("kB")?.trim().parse().ok()?;
+    Some(kilobytes / 1000.0)
 }

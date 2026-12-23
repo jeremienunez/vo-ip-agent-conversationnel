@@ -26,7 +26,11 @@ voip-core = { path = "../core" }
 voip-media = { path = "../media" }
 voip-sip = { path = "../sip" }
 
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true }
+
 [dev-dependencies]
+prost = { workspace = true }
 tower = { workspace = true, features = ["util"] }
 voip-testkit = { path = "../testkit" }
 

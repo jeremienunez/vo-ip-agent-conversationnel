@@ -8,6 +8,7 @@
 //! | `call`        | A call, seen by one phone: hold, transfer, keys         |
 //! | `audio`       | What the phone sends and hears, encrypted or not        |
 //! | `tone`        | Tones, recognisable once received                       |
+//! | `program`     | One of our programs, run as in production              |
 //! | `raw`         | REGISTER requests written by hand                       |
 //! | `certificate` | Certificate of the service, for the calls over TLS      |
 
@@ -19,6 +20,7 @@ mod call;
 mod certificate;
 mod phone;
 mod platform;
+mod program;
 pub mod raw;
 mod tone;
 
@@ -26,8 +28,10 @@ use std::future::Future;
 use std::time::Duration;
 
 pub use call::PhoneCall;
+pub use certificate::Certificate;
 pub use phone::{Phone, PhoneSettings};
 pub use platform::{free_port, Platform, DOMAIN};
+pub use program::{free_address, isolated, Program};
 pub use tone::{assert_they_talk, energy_at, exchange_tones};
 pub use voip_media::sdp::Codec;
 pub use voip_sip::{LegEvent, Protocol};

@@ -20,7 +20,7 @@ pub struct Platform {
     pub service: SignallingService,
     pub sip_addr: SocketAddr,
     pub metrics: Metrics,
-    certificate: Certificate,
+    pub certificate: Certificate,
 }
 
 /// Free UDP port, for a program about to start.
@@ -36,7 +36,7 @@ impl Platform {
 
     /// Start with extra or replaced environment variables.
     pub async fn start_with(overrides: &[(&str, &str)]) -> Self {
-        let certificate = Certificate::new();
+        let certificate = Certificate::self_signed();
         let defaults = [
             ("SIP_BIND_ADDR", "127.0.0.1:0"),
             ("SIP_TLS_BIND_ADDR", "127.0.0.1:0"),
