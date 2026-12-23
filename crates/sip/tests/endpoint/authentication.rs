@@ -1,9 +1,5 @@
 //! Challenges, on requests and on calls.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
-mod support;
-
-use support::{answered, phones, soon, ANSWER};
+use crate::support::{answered, phones, soon, ANSWER};
 use voip_sip::auth::{Credentials, DigestServer, Login, Verdict};
 use voip_sip::message::{headers, Request};
 use voip_sip::{LegEvent, Method, Protocol, SipUri, StatusCode};

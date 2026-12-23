@@ -3,6 +3,9 @@
 //! - `voip-api` serves the API;
 //! - `voip-api token <subject> [admin|agent] [seconds]` prints an access token.
 
+// A service that carries calls does not stop on an error.
+#![warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use voip_api::auth::Role;
 use voip_api::config::ApiConfig;
 use voip_api::{serve, AppState};
@@ -53,7 +56,7 @@ async fn run(env: &Env) -> Result<()> {
         Some(url) => Some(Storage::connect(url).await?),
         None => None,
     };
-    let state = AppState::new(&config, storage.clone(), &Metrics::new())?;
+    let state = AppState::new(&config, storage.clone(), &Metrics::new()?)?;
     let listener = tokio::net::TcpListener::bind(config.bind_addr)
         .await
         .map_err(|e| {

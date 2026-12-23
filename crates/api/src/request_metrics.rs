@@ -4,7 +4,7 @@ use axum::extract::{MatchedPath, Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
 
-use voip_common::Metrics;
+use voip_common::{Metrics, Result};
 
 /// Requests counted and timed for Prometheus.
 #[derive(Clone)]
@@ -14,19 +14,19 @@ pub struct RequestMetrics {
 }
 
 impl RequestMetrics {
-    pub fn new(metrics: &Metrics) -> Self {
-        Self {
+    pub fn new(metrics: &Metrics) -> Result<Self> {
+        Ok(Self {
             total: metrics.register_counter_vec(
                 "voip_api_requests_total",
                 "HTTP requests",
                 &["method", "route", "status"],
-            ),
+            )?,
             latency: metrics.register_histogram_vec(
                 "voip_api_request_duration_seconds",
                 "HTTP request duration",
                 &["method", "route"],
-            ),
-        }
+            )?,
+        })
     }
 }
 

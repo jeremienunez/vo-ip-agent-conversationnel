@@ -13,6 +13,9 @@
 //! | `signalling`      | Client of the signalling service                     |
 //! | `request_metrics` | Requests counted and timed for Prometheus            |
 
+// A service that carries calls does not stop on an error.
+#![warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 pub mod auth;
 pub mod config;
 mod error;
@@ -56,7 +59,7 @@ impl AppState {
             storage,
             sip_domain: config.sip_domain.clone(),
             metrics: metrics.clone(),
-            requests: RequestMetrics::new(metrics),
+            requests: RequestMetrics::new(metrics)?,
         })
     }
 }

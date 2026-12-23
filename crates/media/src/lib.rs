@@ -10,6 +10,9 @@
 //! | `srtp`        | Encryption of the packets (RFC 3711)                      |
 //! | `relay`       | Sockets, and the forwarding of packets between two phones |
 
+// A service that carries calls does not stop on an error.
+#![warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 pub mod codec;
 pub mod negotiation;
 pub mod relay;

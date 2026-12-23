@@ -9,8 +9,6 @@
 //! phones run in the same program: the server alone needs less than what is
 //! shown.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
 use std::time::{Duration, Instant};
 
 use tokio::task::JoinSet;

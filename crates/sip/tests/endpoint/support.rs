@@ -1,5 +1,4 @@
 //! Two phones that talk to each other on this machine.
-#![allow(dead_code)]
 
 use std::net::Ipv4Addr;
 use std::sync::Arc;

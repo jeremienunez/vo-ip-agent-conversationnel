@@ -1,6 +1,4 @@
 //! Two phones that hear each other through the relay, over real sockets.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
 

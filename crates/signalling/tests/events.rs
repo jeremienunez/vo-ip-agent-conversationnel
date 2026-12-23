@@ -1,7 +1,5 @@
 //! What the rest of the platform hears on NATS.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
 use std::collections::HashMap;
 
 use prost::Message;

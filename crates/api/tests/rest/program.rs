@@ -1,7 +1,5 @@
 //! The program itself: settings, access tokens, orderly stop.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
 use std::process::Output;
 
 use voip_api::auth::JwtKeys;

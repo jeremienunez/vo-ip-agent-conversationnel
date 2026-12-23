@@ -1,15 +1,11 @@
 //! Users, SIP accounts, registered phones and call journal.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
-mod support;
-
 use std::time::Duration;
 
 use reqwest::StatusCode;
 use serde_json::json;
 
-use support::{token, wait_for_state, Api};
+use crate::support::{token, wait_for_state, Api};
 use voip_api::auth::Role;
 use voip_common::Storage;
 use voip_testkit::{PhoneSettings, Platform, DOMAIN};

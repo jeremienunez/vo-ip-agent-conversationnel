@@ -15,6 +15,9 @@
 //! | `paging`        | Lists returned page by page                           |
 //! | `dates`         | Dates, as they are written for others                 |
 
+// A service that carries calls does not stop on an error.
+#![warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 pub mod config;
 pub mod dates;
 pub mod digest;

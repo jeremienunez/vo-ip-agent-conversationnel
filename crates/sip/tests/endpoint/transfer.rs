@@ -1,9 +1,5 @@
 //! One party sends the other to someone else.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
-mod support;
-
-use support::{phones, talk};
+use crate::support::{phones, talk};
 use voip_sip::endpoint::LegError;
 use voip_sip::{LegEvent, Protocol, SipUri, StatusCode};
 

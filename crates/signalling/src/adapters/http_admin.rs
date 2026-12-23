@@ -64,7 +64,7 @@ mod tests {
 
     async fn get(uri: &str) -> (StatusCode, String) {
         let app = router(AdminState {
-            metrics: Metrics::new(),
+            metrics: Metrics::new().unwrap(),
             events: None,
             storage: None,
         });

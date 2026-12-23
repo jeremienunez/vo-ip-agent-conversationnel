@@ -18,9 +18,11 @@ pub enum TlsError {
     Tls(#[from] rustls::Error),
 }
 
-/// The cryptography of every TLS connection. The phones of the market do not
-/// speak the post-quantum algorithms whose absence deprecates this provider.
-#[allow(deprecated)]
+/// The cryptography of every TLS connection.
+#[expect(
+    deprecated,
+    reason = "it lacks the post-quantum algorithms, which phones do not speak either"
+)]
 fn provider() -> Arc<CryptoProvider> {
     Arc::new(ring::default_provider())
 }

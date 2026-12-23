@@ -13,6 +13,9 @@
 //! | `dialog`      | What two phones remember of each other during a call    |
 //! | `endpoint`    | What an application uses: incoming requests, call legs  |
 
+// A service that carries calls does not stop on an error.
+#![warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 pub mod auth;
 pub mod dialog;
 pub mod endpoint;

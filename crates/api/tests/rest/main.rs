@@ -1,0 +1,15 @@
+//! The REST API, in front of a real signalling service.
+//!
+//! | File             | What is tested                                      |
+//! |------------------|-----------------------------------------------------|
+//! | `access`         | Who may use the API                                 |
+//! | `calls`          | Calls started, followed, transferred and ended      |
+//! | `administration` | Users, SIP accounts, registered phones, journal     |
+//! | `program`        | The program itself: settings, tokens, orderly stop  |
+//! | `support`        | The API started for a test, and its client          |
+
+mod access;
+mod administration;
+mod calls;
+mod program;
+mod support;

@@ -1,7 +1,5 @@
 //! Attacks on the accounts: guessing passwords, replaying a registration.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
 use voip_testkit::raw::{authorization, parameter, RawPhone};
 use voip_testkit::Platform;
 

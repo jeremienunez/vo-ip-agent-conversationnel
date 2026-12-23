@@ -1,7 +1,5 @@
 //! What the other services can ask, over gRPC.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
 use tonic::Code;
 
 use voip_common::proto::common::{CallId, EventType, SipUri};

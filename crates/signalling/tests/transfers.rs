@@ -1,7 +1,5 @@
 //! Giving one's place in a call to someone else.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
 use voip_common::proto::common::{CallId, SipUri};
 use voip_common::proto::sip as pb;
 use voip_testkit::{assert_they_talk, Platform};

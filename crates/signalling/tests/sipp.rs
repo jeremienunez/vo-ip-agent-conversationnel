@@ -3,8 +3,6 @@
 //! The scenarios are in the folder `sipp`. The `sipp` program is needed
 //! (package `sip-tester` on Debian and Ubuntu).
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
