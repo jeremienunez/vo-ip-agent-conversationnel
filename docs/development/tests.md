@@ -5,14 +5,14 @@
 | Où | Quoi | Prérequis |
 |----|------|-----------|
 | `crates/*/src` | Tests unitaires, à côté du code | – |
-| `crates/sip/tests/` | La pile SIP : appels, authentification, transferts, réseau qui perd ou répète | – |
+| `crates/sip/tests/endpoint/` | La pile SIP : appels, authentification, transferts, réseau qui perd ou répète | – |
 | `crates/media/tests/` | Le relais audio, sur de vrais ports | – |
 | `crates/core/tests/` | Les règles, avec de faux téléphones et une horloge accélérée | – |
 | `features/` | Ce que fait le service, en scénarios lisibles par tous, joués par `crates/signalling/tests/behaviour/` | – |
 | `crates/signalling/tests/` | Le serveur complet : appels, transferts, chiffrement, enregistrements, attaques, interface de contrôle, programme | – |
 | `crates/signalling/tests/events.rs` | Les événements publiés | NATS |
 | `crates/signalling/tests/sipp.rs` | Appels avec SIPp, une pile SIP indépendante, en UDP, TCP et TLS ; 1 000 appels à 100 par seconde | `sipp` |
-| `crates/api/tests/` | L'API devant un vrai serveur : accès, appels, administration, programme | PostgreSQL pour deux tests |
+| `crates/api/tests/rest/` | L'API devant un vrai serveur : accès, appels, administration, programme | PostgreSQL pour deux tests |
 | `crates/common/tests/` | Stockage et bus d'événements | PostgreSQL, NATS |
 
 `crates/testkit` fournit le serveur et les téléphones de ces tests. Ils utilisent les mêmes piles que le serveur : une erreur commise des deux côtés leur échapperait. C'est la raison d'être des tests SIPp.

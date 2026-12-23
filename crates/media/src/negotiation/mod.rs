@@ -4,6 +4,11 @@
 //! The server stands between two phones and wants them to agree with each
 //! other: what one offers is proposed to the other, whose answer decides what
 //! is answered to the first.
+//!
+//! | File        | Role                             |
+//! |-------------|----------------------------------|
+//! | `agreement` | What was agreed with a phone     |
+//! | `codecs`    | Which codecs both phones can use |
 
 mod agreement;
 mod codecs;

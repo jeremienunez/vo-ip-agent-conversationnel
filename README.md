@@ -58,13 +58,14 @@ only when its variable is set.
 | `crates/signalling` | The SIP server (program `voip-signalling`) |
 | `crates/api` | The REST API (program `voip-api`) |
 | `crates/common` | Settings, storage, events, telemetry, gRPC contracts |
-| `crates/testkit` | Softphones for the tests, load measurement |
+| `crates/testkit` | Softphones and recorded voices for the tests, load measurement |
 | `features/` | What the service does, as scenarios in plain English that the tests play |
 | `config/` | Settings of the development environment |
 | `docs/` | [Architecture, decisions, development, project](docs/README.md) |
 | `scripts/` | Bootstrap, development certificate, smoke test, release notes |
 
-Every `lib.rs` and `mod.rs` starts with the list of what its folder contains.
+Every `lib.rs`, and every `mod.rs` of a folder with several files, starts with
+the list of what is there.
 The dependencies only go one way: `signalling` plugs `sip` and `media` into the
 rules of `core`, which know neither of them.
 
@@ -192,9 +193,9 @@ make audit              # vulnerabilities and licenses of the dependencies
 make load CALLS=500     # how many conversations can this machine carry?
 ```
 
-See [`docs/development/tests.md`](docs/development/tests.md), and
-[`docs/development/releases.md`](docs/development/releases.md) to publish a
-version.
+[`docs/development/`](docs/development/README.md) says where to change what, the
+rules of the code, how the [tests](docs/development/tests.md) work and how to
+[publish a version](docs/development/releases.md).
 
 ## Capacity
 
@@ -216,8 +217,9 @@ everything on the loopback interface. A real network will do worse.
 - Password guessing is slowed down per account and per source address, not
   stopped: someone with many addresses can still try. Filter the access to
   the SIP ports where you can.
-- Calls only connect subscribers of the same server: no operator trunk, queue,
-  recording or voicemail.
+- Calls only connect subscribers of the same server: no operator trunk, queue or
+  recording.
+- No messaging: neither voicemail nor text messages.
 - G.711 is the only codec the server converts. No WebRTC.
 - A single signalling instance: registrations and live calls are kept in its
   memory, and are lost when it restarts.

@@ -1,4 +1,10 @@
 //! JSON documents sent to the clients.
+//!
+//! | File           | Role                          |
+//! |----------------|-------------------------------|
+//! | `call`         | A live or finished call       |
+//! | `page`         | A list, returned page by page |
+//! | `registration` | A registered phone            |
 
 mod call;
 mod page;

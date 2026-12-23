@@ -1,4 +1,11 @@
 //! What the rules need from the outside world.
+//!
+//! | File          | Role                                              |
+//! |---------------|---------------------------------------------------|
+//! | `accounts`    | `AccountStore`: the subscribers and their secrets |
+//! | `phone_lines` | `PhoneLines`: talk to the phones                  |
+//! | `media`       | `MediaGateway`: carry the audio                   |
+//! | `observer`    | `Observer`: be told what happens                  |
 
 mod accounts;
 mod media;

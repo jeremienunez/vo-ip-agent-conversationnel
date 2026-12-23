@@ -1,4 +1,11 @@
 //! Session descriptions (RFC 8866): what a phone can play, and where.
+//!
+//! | File     | Role                                       |
+//! |----------|--------------------------------------------|
+//! | `parser` | Read a description                         |
+//! | `writer` | Write an offer or an answer                |
+//! | `codec`  | A codec, as it is described                |
+//! | `crypto` | The keys of an encrypted stream (RFC 4568) |
 
 mod codec;
 mod crypto;

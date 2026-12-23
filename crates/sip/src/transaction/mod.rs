@@ -2,6 +2,12 @@
 //!
 //! UDP loses messages. This layer sends them again until they are answered,
 //! hides the copies received twice, and gives up when nobody answers.
+//!
+//! | File     | Role                                |
+//! |----------|-------------------------------------|
+//! | `client` | A request that we sent              |
+//! | `server` | A request that we received          |
+//! | `timers` | When to send again, when to give up |
 
 mod client;
 mod server;

@@ -1,5 +1,13 @@
 //! Carries the audio between two phones, which never see each other's
 //! address.
+//!
+//! | File      | Role                                                      |
+//! |-----------|-----------------------------------------------------------|
+//! | `ports`   | The UDP ports, lent to the calls                          |
+//! | `leg`     | The audio of one phone, and what is told of it at the end |
+//! | `gate`    | Which senders are let in                                  |
+//! | `route`   | What to do with each codec: forward, convert or drop      |
+//! | `forward` | The path of each packet, from one phone to the other      |
 
 mod forward;
 mod gate;

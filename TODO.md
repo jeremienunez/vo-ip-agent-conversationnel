@@ -25,13 +25,17 @@ Chacune change l'architecture : à trancher avant de coder.
 ## Téléphonie
 
 - [ ] Files d'attente et groupes d'appel
-- [ ] Messagerie vocale
+- [ ] Messagerie vocale (répondeur)
+- [ ] Messages texte entre abonnés (SIP MESSAGE)
 - [ ] Renvois (occupé, non-réponse, permanent) et « ne pas déranger »
 - [ ] Conversion d'autres codecs (Opus, G.722, G.729)
 - [ ] Présence et voyants de ligne (SUBSCRIBE/NOTIFY)
 
 ## Technique
 
+- [ ] Tester la migration d'une base qui contient déjà des données, et une coupure de PostgreSQL en plein service
+- [ ] Publier une première version : `release.yml` n'a encore jamais tourné
+- [ ] Adapter le code à `tonic` 0.14 et à `ctr` 0.10, proposés par Dependabot
 - [ ] Transmettre le contexte de trace (`traceparent`) de l'API à la signalisation
 - [ ] Recharger le certificat TLS sans redémarrer
 - [ ] Chiffrer le trafic entre les deux services (TLS mutuel)
