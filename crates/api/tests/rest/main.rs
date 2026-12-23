@@ -3,6 +3,7 @@
 //! | File             | What is tested                                      |
 //! |------------------|-----------------------------------------------------|
 //! | `access`         | Who may use the API                                 |
+//! | `attacks`        | Hostile clients                                     |
 //! | `calls`          | Calls started, followed, transferred and ended      |
 //! | `administration` | Users, SIP accounts, registered phones, journal     |
 //! | `program`        | The program itself: settings, tokens, orderly stop  |
@@ -10,6 +11,7 @@
 
 mod access;
 mod administration;
+mod attacks;
 mod calls;
 mod program;
 mod support;

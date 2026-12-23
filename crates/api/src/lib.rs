@@ -6,6 +6,7 @@
 //! | Module            | Role                                                 |
 //! |-------------------|------------------------------------------------------|
 //! | `config`          | Settings, from environment variables                 |
+//! | `server`          | Connections of the clients, and how long they may take |
 //! | `auth`            | Access tokens, and what their bearers may do         |
 //! | `routes`          | One file per kind of resource                        |
 //! | `views`           | JSON documents sent to the clients                   |
@@ -21,13 +22,11 @@ pub mod config;
 mod error;
 mod request_metrics;
 mod routes;
+mod server;
 mod signalling;
 mod views;
 
-use std::future::Future;
-
-use tokio::net::TcpListener;
-use tracing::info;
+use std::time::Duration;
 
 use voip_common::{Metrics, Result, Storage};
 
@@ -37,6 +36,7 @@ use crate::request_metrics::RequestMetrics;
 use crate::signalling::Signalling;
 
 pub use routes::router;
+pub use server::serve;
 
 /// State shared by the handlers.
 #[derive(Clone)]
@@ -47,6 +47,7 @@ pub struct AppState {
     sip_domain: String,
     metrics: Metrics,
     requests: RequestMetrics,
+    request_timeout: Duration,
 }
 
 impl AppState {
@@ -60,19 +61,7 @@ impl AppState {
             sip_domain: config.sip_domain.clone(),
             metrics: metrics.clone(),
             requests: RequestMetrics::new(metrics)?,
+            request_timeout: config.request_timeout,
         })
     }
-}
-
-/// Serve the API until `stop` resolves.
-pub async fn serve(
-    listener: TcpListener,
-    state: AppState,
-    stop: impl Future<Output = ()> + Send + 'static,
-) -> Result<()> {
-    info!(addr = %listener.local_addr()?, "REST API ready");
-    axum::serve(listener, router(state))
-        .with_graceful_shutdown(stop)
-        .await?;
-    Ok(())
 }

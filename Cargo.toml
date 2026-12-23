@@ -27,6 +27,8 @@ tokio-util = "0.7"
 
 # HTTP and gRPC
 axum = "0.7"
+hyper = "1"
+hyper-util = { version = "0.1", features = ["server-graceful", "service", "tokio"] }
 prost = "0.13"
 prost-types = "0.13"
 protox = "0.8"      # Protobuf compiler in Rust: no system `protoc` needed

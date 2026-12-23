@@ -1,6 +1,7 @@
 //! Settings of the REST API.
 
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use voip_common::{Env, Result, ServiceToken, VoipError};
 
@@ -17,6 +18,8 @@ pub struct ApiConfig {
     /// Digest realm of the devices created through the API. It must be the
     /// `SIP_DOMAIN` of the signalling service.
     pub sip_domain: String,
+    /// What a client is given to send a request and get the answer.
+    pub request_timeout: Duration,
 }
 
 impl ApiConfig {
@@ -33,7 +36,18 @@ impl ApiConfig {
                 .get("SIP_DOMAIN")
                 .map(|domain| domain.to_ascii_lowercase())
                 .unwrap_or_else(|| "127.0.0.1".to_string()),
+            request_timeout: Self::request_timeout(env)?,
         })
+    }
+
+    fn request_timeout(env: &Env) -> Result<Duration> {
+        let seconds = env.parse_or("API_REQUEST_TIMEOUT_SECS", 30)?;
+        if seconds == 0 {
+            return Err(VoipError::Config(
+                "API_REQUEST_TIMEOUT_SECS must not be zero".into(),
+            ));
+        }
+        Ok(Duration::from_secs(seconds))
     }
 
     /// Key that signs and checks the access tokens.
@@ -60,5 +74,12 @@ mod tests {
         let strong = "0123456789abcdef0123456789abcdef";
         let config = ApiConfig::from_env(&Env::from_pairs([("JWT_SECRET", strong)])).unwrap();
         assert!(config.bind_addr.ip().is_loopback());
+    }
+
+    #[test]
+    fn clients_need_some_time() {
+        let secret = ("JWT_SECRET", "0123456789abcdef0123456789abcdef");
+        let none = Env::from_pairs([secret, ("API_REQUEST_TIMEOUT_SECS", "0")]);
+        assert!(ApiConfig::from_env(&none).is_err());
     }
 }
