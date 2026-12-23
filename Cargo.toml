@@ -59,7 +59,7 @@ opentelemetry-otlp = { version = "0.32", default-features = false, features = ["
 opentelemetry_sdk = { version = "0.32.1", features = ["rt-tokio"] }
 prometheus = { version = "0.14", features = ["process"] }
 tracing = "0.1"
-tracing-opentelemetry = "0.33"
+tracing-opentelemetry = "0.34"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json", "time"] }
 
 # Utilities
