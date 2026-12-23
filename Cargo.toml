@@ -32,7 +32,7 @@ prost-types = "0.13"
 protox = "0.8"      # Protobuf compiler in Rust: no system `protoc` needed
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tonic = "0.12"
-tonic-build = "0.12"
+tonic-build = "0.14"
 tower = "0.5"
 
 # PostgreSQL and NATS
