@@ -1,5 +1,6 @@
-# A dependency can become vulnerable without any change here.
-name: Security
+# What takes too long for every pull request, and what can break without any
+# change here.
+name: Weekly checks
 
 on:
   schedule:
@@ -8,6 +9,11 @@ on:
 
 permissions:
   contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
 
 jobs:
   advisories:
@@ -20,3 +26,25 @@ jobs:
         with:
           tool: cargo-deny@0.22
       - run: cargo deny --all-features check advisories
+
+  # The seed changes every week. A failure shows it: `make fuzz SEED=…` repeats
+  # the same messages.
+  damaged-messages:
+    name: Damaged messages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: make fuzz SECONDS=120
+
+  endurance:
+    name: Endurance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: make load ONLY=endurance SECONDS=600

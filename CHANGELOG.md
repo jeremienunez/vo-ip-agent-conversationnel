@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Load measurements of the server on its own (`make load`): conversations, calls
+  per second, return of every phone at once, flood, endurance
+- Concurrency tests: both parties hang up, answer, cancel or change the audio at
+  the same time; the server stops in the rush; requests to the API that cross
+- Security tests: known attacks one by one, damaged messages read by the code
+  and sent to both services (`make fuzz` for longer campaigns)
+- Weekly run of longer campaigns (`weekly.yml`)
+- `API_REQUEST_TIMEOUT_SECS`: time given to a client of the API
+
+### Security
+- An address where no phone has proved who it is may send 200 messages per
+  second: a single one could keep every subscriber waiting
+- Passwords tried in parallel are counted like the others
+- Wrong passwords given by a stranger no longer lock the subscriber out
+- The refusal sent to a stranger is not repeated any more: it could be aimed at
+  a third party
+- One address can no longer take every TCP connection, and unfinished requests
+  no longer hold the API
+- Messages with thousands of routes or codecs no longer slow the server down,
+  and a session description cannot carry attributes from one phone to the other
+- Invented HTTP methods no longer fill the memory with metrics
+
+### Fixed
+- A hang-up that crossed the answer, or came during a change of the audio, could
+  be lost: the call stayed open until the silence was noticed, a minute later
+- The end of a call no longer waits for a phone that has disappeared
+- The stop of the server no longer waits for a call that arrives at that moment
+- A null character sent to the API gives a refusal, not an internal error
+
 ## [0.2.0] - 2026-12-23
 
 First version that carries calls.
